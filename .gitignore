@@ -15,7 +15,7 @@ Module.symvers
 
 # Código upstream (tiene su propio repositorio/fork en Fxiz1386/rtw89)
 upstream/
-src/
+/src/
 
 # Instaladores de Windows
 windows_driver/*.exe
