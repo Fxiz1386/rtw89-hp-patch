@@ -21,3 +21,4 @@ src/
 windows_driver/*.exe
 windows_driver/*.zip
 windows_driver/*.iso
+tools/rtw89-tool/target/
