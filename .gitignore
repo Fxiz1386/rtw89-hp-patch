@@ -17,7 +17,12 @@ Module.symvers
 upstream/
 /src/
 
-# Instaladores de Windows
+# Instaladores y binarios de Windows
+windows_driver/**/*.exe
+windows_driver/**/*.sys
+windows_driver/**/*.dll
+windows_driver/**/*.cat
+windows_driver/**/*.dat
 windows_driver/*.exe
 windows_driver/*.zip
 windows_driver/*.iso
