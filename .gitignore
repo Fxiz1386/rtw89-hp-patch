@@ -1,0 +1,23 @@
+# Binarios y compilación del kernel
+*.o
+*.ko
+*.mod*
+*.mod.c
+modules.order
+Module.symvers
+.tmp_versions/
+*.cmd
+.cache/
+
+# Dumps binarios pesados
+*.dat
+*.dsl
+
+# Código upstream (tiene su propio repositorio/fork en Fxiz1386/rtw89)
+upstream/
+src/
+
+# Instaladores de Windows
+windows_driver/*.exe
+windows_driver/*.zip
+windows_driver/*.iso
