@@ -46,5 +46,47 @@ Para evitar que se desconecte de tu red y salte a redes con señal débil:
 
 ---
 
+## 🏆 Resultados Verificados (Antes vs Después)
+
+| Parámetro | Driver Stock (Linux Kernel) | Driver Parcheado (1T1R HP Fix) |
+| :--- | :--- | :--- |
+| **Antenas Detectadas** | 2 Cadenas (`-60 [-91, -60] dBm`) | **1 Cadena Físca (`-25 [-25] dBm`)** |
+| **RX PHY (Modulación)** | 19.5 MBit/s (MCS 2 / 20 MHz) | **390.0 MBit/s (VHT-MCS 9 / 80 MHz)** |
+| **TX PHY (Modulación)** | 260.0 MBit/s (MCS 5 / 80 MHz) | **433.3 MBit/s (VHT-MCS 9 / 80 MHz)** |
+| **Velocidad Real (Speedtest)**| **~15 Mbps** (1.87 MB/s) | **300.0 Mbps** (35.66 MB/s) 🚀 |
+
+---
+
+## 🛠️ Herramienta en Rust (`rtw89-tool`)
+Desarrollada para análisis y monitoreo de bajo consumo en `/home/fxiz/rtw89-hp-patch/tools/rtw89-tool`:
+```bash
+# Monitoreo en vivo de antenas, PHY y throughput
+./tools/rtw89-tool/target/release/rtw89-tool monitor
+
+# Analizar archivos INF del driver de Windows
+./tools/rtw89-tool/target/release/rtw89-tool analyze-inf windows_driver/extracted/src/Drivers/RTWLANE_Driver/Win10X64/netrtwlane601.inf
+```
+
+---
+
+## 💾 Instalación Permanente (Sobrevive a Reinicios)
+
+### Opción A: Instalación Directa en Kernel Updates (Inmediata)
+Instala los módulos compilados en `/lib/modules/$(uname -r)/updates/` para que Fedora los cargue automáticamente al encender:
+```bash
+sudo ./tools/install_system.sh
+```
+Para volver al controlador stock en cualquier momento:
+```bash
+sudo ./tools/uninstall_system.sh
+```
+
+### Opción B: DKMS (Recompilación automática en cada actualización de Fedora)
+```bash
+sudo ./tools/install_dkms.sh
+```
+
+---
+
 ## 🔍 El Descubrimiento Clave
 El driver in-kernel `rtw89` asigna tanto la tarjeta estándar 2T2R (`0xb852`) como la tarjeta 1T1R recortada de HP (`0xb85b`) al mismo perfil con **`rf_path_num = 2` y `rx_nss = 2`**. Al escuchar por una antena física inexistente (-94 dBm), el algoritmo de modulación castiga la velocidad reduciéndola a 19.5 Mbps.
