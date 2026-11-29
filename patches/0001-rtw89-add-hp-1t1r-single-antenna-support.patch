@@ -1,0 +1,133 @@
+diff --git a/drivers/net/wireless/realtek/rtw89/core.c b/drivers/net/wireless/realtek/rtw89/core.c
+index 31d52fb99..3bfa584b5 100644
+--- a/drivers/net/wireless/realtek/rtw89/core.c
++++ b/drivers/net/wireless/realtek/rtw89/core.c
+@@ -7600,7 +7600,10 @@ static int rtw89_core_register_hw(struct rtw89_dev *rtwdev)
+ 				     BIT(NL80211_IFTYPE_P2P_GO) |
+ 				     BIT(NL80211_IFTYPE_P2P_DEVICE);
+ 
+-	if (hal->ant_diversity) {
++	if (test_bit(RTW89_QUIRK_1ANT, rtwdev->quirks)) {
++		hw->wiphy->available_antennas_tx = BIT(RF_PATH_B);
++		hw->wiphy->available_antennas_rx = BIT(RF_PATH_B);
++	} else if (hal->ant_diversity) {
+ 		hw->wiphy->available_antennas_tx = 0x3;
+ 		hw->wiphy->available_antennas_rx = 0x3;
+ 	} else {
+diff --git a/drivers/net/wireless/realtek/rtw89/core.h b/drivers/net/wireless/realtek/rtw89/core.h
+index 87a832b5c..94c66748e 100644
+--- a/drivers/net/wireless/realtek/rtw89/core.h
++++ b/drivers/net/wireless/realtek/rtw89/core.h
+@@ -15,6 +15,17 @@
+ #include <linux/workqueue.h>
+ #include <net/mac80211.h>
+ 
++#ifndef devm_kzalloc_obj
++#define devm_kzalloc_obj(dev, var) devm_kzalloc(dev, sizeof(var), GFP_KERNEL)
++#endif
++#ifndef devm_kzalloc_objs
++#define devm_kzalloc_objs(dev, var, count) devm_kcalloc(dev, count, sizeof(var), GFP_KERNEL)
++#endif
++#ifndef devm_kzalloc_flex
++#define devm_kzalloc_flex(dev, var, member, count) devm_kzalloc(dev, struct_size(&var, member, count), GFP_KERNEL)
++#endif
++
++
+ struct rtw89_dev;
+ struct rtw89_bb_ctx;
+ struct rtw89_pci_info;
+diff --git a/drivers/net/wireless/realtek/rtw89/mac.c b/drivers/net/wireless/realtek/rtw89/mac.c
+index 598ce5e93..6ecdefa52 100644
+--- a/drivers/net/wireless/realtek/rtw89/mac.c
++++ b/drivers/net/wireless/realtek/rtw89/mac.c
+@@ -3247,6 +3247,8 @@ static int rtw89_mac_setup_phycap_part0(struct rtw89_dev *rtwdev)
+ 	if (test_bit(RTW89_QUIRK_1ANT, rtwdev->quirks)) {
+ 		tx_ant = 1;
+ 		rx_ant = 1;
++		tx_nss = 1;
++		rx_nss = 1;
+ 	}
+ 
+ 	hal->tx_nss = tx_nss ? min_t(u8, tx_nss, chip->tx_nss) : chip->tx_nss;
+diff --git a/drivers/net/wireless/realtek/rtw89/rtw8852b_common.c b/drivers/net/wireless/realtek/rtw89/rtw8852b_common.c
+index 7c68260dc..0439824e1 100644
+--- a/drivers/net/wireless/realtek/rtw89/rtw8852b_common.c
++++ b/drivers/net/wireless/realtek/rtw89/rtw8852b_common.c
+@@ -1971,12 +1971,18 @@ static void __rtw8852bx_query_ppdu(struct rtw89_dev *rtwdev,
+ 	u8 path;
+ 	u8 *rx_power = phy_ppdu->rssi;
+ 
+-	if (!status->signal)
+-		status->signal = RTW89_RSSI_RAW_TO_DBM(max(rx_power[RF_PATH_A],
++	if (test_bit(RTW89_QUIRK_1ANT, rtwdev->quirks)) {
++		status->signal = RTW89_RSSI_RAW_TO_DBM(rx_power[RF_PATH_B]);
++		status->chains = BIT(0);
++		status->chain_signal[0] = RTW89_RSSI_RAW_TO_DBM(rx_power[RF_PATH_B]);
++	} else {
++		if (!status->signal)
++			status->signal = RTW89_RSSI_RAW_TO_DBM(max(rx_power[RF_PATH_A],
+ 							   rx_power[RF_PATH_B]));
+-	for (path = 0; path < rtwdev->chip->rf_path_num; path++) {
+-		status->chains |= BIT(path);
+-		status->chain_signal[path] = RTW89_RSSI_RAW_TO_DBM(rx_power[path]);
++		for (path = 0; path < rtwdev->chip->rf_path_num; path++) {
++			status->chains |= BIT(path);
++			status->chain_signal[path] = RTW89_RSSI_RAW_TO_DBM(rx_power[path]);
++		}
+ 	}
+ 	if (phy_ppdu->valid)
+ 		rtw8852bx_fill_freq_with_ppdu(rtwdev, phy_ppdu, status);
+diff --git a/drivers/net/wireless/realtek/rtw89/rtw8852be.c b/drivers/net/wireless/realtek/rtw89/rtw8852be.c
+index 9b48e70c2..7285ec623 100644
+--- a/drivers/net/wireless/realtek/rtw89/rtw8852be.c
++++ b/drivers/net/wireless/realtek/rtw89/rtw8852be.c
+@@ -69,6 +69,15 @@ static const struct rtw89_pci_info rtw8852b_pci_info = {
+ 	.ssid_quirks		= NULL,
+ };
+ 
++static const struct rtw89_driver_info rtw89_8852be_1t1r_info = {
++	.chip = &rtw8852b_chip_info,
++	.quirks = NULL,
++	.dev_id_quirks = BIT(RTW89_QUIRK_1ANT),
++	.bus = {
++		.pci = &rtw8852b_pci_info,
++	},
++};
++
+ static const struct rtw89_driver_info rtw89_8852be_info = {
+ 	.chip = &rtw8852b_chip_info,
+ 	.variant = NULL,
+@@ -85,9 +94,13 @@ static const struct pci_device_id rtw89_8852be_id_table[] = {
+ 		PCI_DEVICE(PCI_VENDOR_ID_REALTEK, 0xb852),
+ 		.driver_data = (kernel_ulong_t)&rtw89_8852be_info,
+ 	},
++	{
++		PCI_DEVICE_SUB(PCI_VENDOR_ID_REALTEK, 0xb85b, 0x103c, 0x88e6),
++		.driver_data = (kernel_ulong_t)&rtw89_8852be_1t1r_info,
++	},
+ 	{
+ 		PCI_DEVICE(PCI_VENDOR_ID_REALTEK, 0xb85b),
+-		.driver_data = (kernel_ulong_t)&rtw89_8852be_info,
++		.driver_data = (kernel_ulong_t)&rtw89_8852be_1t1r_info,
+ 	},
+ 	{},
+ };
+diff --git a/drivers/net/wireless/realtek/rtw89/wow.c b/drivers/net/wireless/realtek/rtw89/wow.c
+index 91fbb6d28..6353b3c07 100644
+--- a/drivers/net/wireless/realtek/rtw89/wow.c
++++ b/drivers/net/wireless/realtek/rtw89/wow.c
+@@ -674,12 +674,10 @@ static struct ieee80211_key_conf *rtw89_wow_gtk_rekey(struct rtw89_dev *rtwdev,
+ 	if (ieee80211_vif_is_mld(wow_vif))
+ 		key = ieee80211_gtk_rekey_add(wow_vif, keyidx, gtk,
+ 					      cipher_info->len,
+-					      rtwvif_link->link_id,
+-					      false);
++					      rtwvif_link->link_id);
+ 	else
+ 		key = ieee80211_gtk_rekey_add(wow_vif, keyidx, gtk,
+-					      cipher_info->len, -1,
+-					      false);
++					      cipher_info->len, -1);
+ 
+ 	kfree(rekey_conf);
+ 	if (IS_ERR(key)) {
