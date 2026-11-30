@@ -34,20 +34,27 @@ for mod in "${MODULES[@]}"; do
 done
 
 mkdir -p "${TARGET_DIR}"
+rm -f "${TARGET_DIR}"/*
 
 for mod in "${MODULES[@]}"; do
-  echo "Copiando y comprimiendo ${mod} -> ${TARGET_DIR}/"
+  echo "Copiando y comprimiendo con CRC32 ${mod} -> ${TARGET_DIR}/"
   cp -f "${SRC_DIR}/${mod}" "${TARGET_DIR}/${mod}"
-  xz -f "${TARGET_DIR}/${mod}"
+  xz -f --check=crc32 "${TARGET_DIR}/${mod}"
 done
 
 echo "Actualizando dependencias de módulos con depmod..."
 depmod -a "${KVER}"
 
+echo "Cargando controlador en el kernel..."
+modprobe rtw89_8852be || true
+
 echo ""
 echo "=== ¡Instalación exitosa! ==="
 echo "Verificación de depmod para rtw89_8852be:"
 modinfo -F filename rtw89_8852be
+echo ""
+echo "Estado de la interfaz Wi-Fi:"
+ip link show wlo1 || true
 echo ""
 echo "El controlador parcheado cargará automáticamente en cada arranque de este kernel."
 echo "Para desinstalarlo y volver al original en cualquier momento ejecuta:"
