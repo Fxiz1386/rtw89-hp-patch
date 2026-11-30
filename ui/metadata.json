@@ -1,0 +1,6 @@
+{
+  "name": "RTW89 Gaming Control Center",
+  "description": "Panel de control y optimizador de ultra-baja latencia para tarjetas Wi-Fi Realtek RTL8852BE 1T1R en Linux/Fedora, optimizado para GeForce NOW y juego en la nube.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

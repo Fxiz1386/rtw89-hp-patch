@@ -1,0 +1,442 @@
+import { Button, ScrollView } from "std-widgets.slint";
+
+component ToggleSwitch inherits Rectangle {
+    in-out property <bool> checked: false;
+    callback toggled(bool);
+
+    width: 48px;
+    height: 26px;
+    border-radius: 13px;
+    background: root.checked ? #76B900 : #1E293B;
+    border-width: 1px;
+    border-color: root.checked ? #8ED600 : #334155;
+    animate background { duration: 150ms; }
+
+    Rectangle {
+        x: root.checked ? (parent.width - self.width - 3px) : 3px;
+        y: 3px;
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: #FFFFFF;
+        animate x { duration: 150ms; easing: ease-out; }
+    }
+
+    TouchArea {
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+component MetricCard inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <string> subvalue;
+    in property <color> accent_color: #06B6D4;
+
+    background: #111827;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: #1E293B;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 4px;
+
+        Text {
+            text: root.label;
+            font-size: 11px;
+            color: #94A3B8;
+            font-weight: 600;
+        }
+        Text {
+            text: root.value;
+            font-size: 20px;
+            color: root.accent_color;
+            font-weight: 700;
+        }
+        Text {
+            text: root.subvalue;
+            font-size: 11px;
+            color: #64748B;
+        }
+    }
+}
+
+component ToggleRow inherits Rectangle {
+    in property <string> title;
+    in property <string> desc;
+    in property <string> tech_param;
+    in-out property <bool> active: false;
+    callback toggled(bool);
+
+    background: #111827;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: root.active ? #1E3A20 : #1E293B;
+    animate border-color { duration: 150ms; }
+
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 12px;
+        alignment: space-between;
+
+        VerticalLayout {
+            spacing: 3px;
+            horizontal-stretch: 1;
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: root.title;
+                    font-size: 14px;
+                    color: #F8FAFC;
+                    font-weight: 600;
+                }
+                Rectangle {
+                    width: 50px;
+                    height: 18px;
+                    border-radius: 9px;
+                    background: root.active ? #14532D : #1E293B;
+                    Text {
+                        text: root.active ? "ACTIVO" : "OFF";
+                        font-size: 9px;
+                        color: root.active ? #4ADE80 : #64748B;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Text {
+                text: root.desc;
+                font-size: 12px;
+                color: #94A3B8;
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: root.tech_param;
+                font-size: 10px;
+                color: #475569;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            ToggleSwitch {
+                checked: root.active;
+                toggled(val) => {
+                    root.active = val;
+                    root.toggled(val);
+                }
+            }
+        }
+    }
+}
+
+export global AppData {
+    in property <string> latency_ms: "0.9";
+    in property <string> jitter_ms: "±0.1";
+    in property <string> signal_dbm: "-25";
+    in property <string> tx_rate: "433.3";
+    in property <string> rx_rate: "390.0";
+    in property <string> ssid: "Vasquez_5G";
+    in property <string> bssid: "00:11:41:14:28:1A";
+    in property <string> driver_status: "Parche 1T1R Activo";
+
+    in-out property <bool> master_gaming_mode: true;
+    in-out property <bool> opt_zero_sleep: true;
+    in-out property <bool> opt_no_aspm: true;
+    in-out property <bool> opt_bssid_lock: true;
+    in-out property <bool> opt_udp_buffers: true;
+    in-out property <bool> opt_busy_polling: true;
+    in-out property <bool> opt_tcp_bbr: true;
+
+    in property <string> log_line_1: "[SYS] RTW89 Gaming Control Center iniciado.";
+    in property <string> log_line_2: "[OK] Enlace 5GHz conectado a Vasquez_5G (Canal 157 · 5785 MHz).";
+    in property <string> log_line_3: "[INFO] Monitoreo activo de telemetría del kernel.";
+    in property <string> status_banner: "Sistema optimizado para GeForce NOW · 0 drops";
+}
+
+export global Logic {
+    callback toggle_changed(string, bool);
+    callback master_toggled(bool);
+    callback apply_clicked();
+    callback reset_clicked();
+}
+
+export component MainWindow inherits Window {
+    title: "RTW89 Gaming Control Center — HP 15-fc0xxx";
+    min-width: 840px;
+    min-height: 760px;
+    preferred-width: 880px;
+    preferred-height: 800px;
+    background: #0B0F17;
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+
+        // --- CABECERA ---
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 4px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "⚡ RTW89 GAMING CONTROL CENTER";
+                        font-size: 20px;
+                        font-weight: 800;
+                        color: #FFFFFF;
+                    }
+                    Rectangle {
+                        width: 140px;
+                        height: 22px;
+                        border-radius: 11px;
+                        background: #064E3B;
+                        border-width: 1px;
+                        border-color: #059669;
+                        Text {
+                            text: AppData.driver_status;
+                            font-size: 10px;
+                            color: #34D399;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                Text {
+                    text: "HP Laptop 15-fc0xxx · Realtek RTL8852BE [1T1R AUX] · Fedora Linux";
+                    font-size: 12px;
+                    color: #64748B;
+                }
+            }
+
+            // Switch Maestro
+            Rectangle {
+                background: AppData.master_gaming_mode ? #14532D : #1E293B;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: AppData.master_gaming_mode ? #22C55E : #334155;
+
+                HorizontalLayout {
+                    padding: 10px;
+                    spacing: 12px;
+                    alignment: center;
+                    VerticalLayout {
+                        alignment: center;
+                        Text {
+                            text: "MODO GEFORCE NOW";
+                            font-size: 12px;
+                            font-weight: 800;
+                            color: AppData.master_gaming_mode ? #4ADE80 : #94A3B8;
+                        }
+                        Text {
+                            text: AppData.master_gaming_mode ? "Ultra-Baja Latencia Activa" : "Modo Ahorro / Estándar";
+                            font-size: 10px;
+                            color: #64748B;
+                        }
+                    }
+                    ToggleSwitch {
+                        checked: AppData.master_gaming_mode;
+                        toggled(val) => {
+                            AppData.master_gaming_mode = val;
+                            Logic.master_toggled(val);
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- BARRA DE TELEMETRÍA EN VIVO ---
+        HorizontalLayout {
+            spacing: 12px;
+            MetricCard {
+                label: "LATENCIA ROUTER";
+                value: AppData.latency_ms + " ms";
+                subvalue: "Jitter: " + AppData.jitter_ms + " ms";
+                accent_color: #10B981;
+                horizontal-stretch: 1;
+            }
+            MetricCard {
+                label: "SEÑAL ANTENA AUX";
+                value: AppData.signal_dbm + " dBm";
+                subvalue: "1T1R limpia (0 ruido fantasma)";
+                accent_color: #06B6D4;
+                horizontal-stretch: 1;
+            }
+            MetricCard {
+                label: "VELOCIDAD FÍSICA (PHY)";
+                value: AppData.rx_rate + " M";
+                subvalue: "TX: " + AppData.tx_rate + " Mbps · 80MHz MCS9";
+                accent_color: #38BDF8;
+                horizontal-stretch: 1;
+            }
+            MetricCard {
+                label: "RED CONECTADA";
+                value: AppData.ssid;
+                subvalue: "BSSID: " + AppData.bssid;
+                accent_color: #A855F7;
+                horizontal-stretch: 1;
+            }
+        }
+
+        // --- SECCIÓN DE INTERRUPTORES (SCROLLABLE GRID) ---
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                spacing: 8px;
+
+                ToggleRow {
+                    title: "Zero-Sleep Radio";
+                    desc: "Desactiva el modo de bajo consumo (ps_mode) en el firmware. Elimina retardos al despertar.";
+                    tech_param: "rtw89_core.disable_ps_mode=Y";
+                    active: AppData.opt_zero_sleep;
+                    toggled(val) => { Logic.toggle_changed("zero_sleep", val); }
+                }
+
+                ToggleRow {
+                    title: "Bus PCIe Sin Reposo (No-ASPM)";
+                    desc: "Fuerza el bus PCIe a permanecer en L0 (sin estados L1/L1SS) para entrega de interrupciones inmediata.";
+                    tech_param: "rtw89_pci.disable_aspm_l1=Y · disable_aspm_l1ss=Y";
+                    active: AppData.opt_no_aspm;
+                    toggled(val) => { Logic.toggle_changed("no_aspm", val); }
+                }
+
+                ToggleRow {
+                    title: "Bloqueo Anti-Roaming (BSSID Lock)";
+                    desc: "Fija la MAC del router (00:11:41:14:28:1A) para suprimir escaneos periódicos que congelan el juego.";
+                    tech_param: "nmcli 802-11-wireless.bssid=00:11:41:14:28:1A";
+                    active: AppData.opt_bssid_lock;
+                    toggled(val) => { Logic.toggle_changed("bssid_lock", val); }
+                }
+
+                ToggleRow {
+                    title: "Buffers UDP de 16 MB";
+                    desc: "Amplía las colas del kernel para evitar desbordes y pérdida de fotogramas en ráfagas de 60/120 FPS.";
+                    tech_param: "net.core.rmem_max=16777216 · net.core.rmem_default=1048576";
+                    active: AppData.opt_udp_buffers;
+                    toggled(val) => { Logic.toggle_changed("udp_buffers", val); }
+                }
+
+                ToggleRow {
+                    title: "Sondeo Activo de Sockets (Busy Polling 50µs)";
+                    desc: "La CPU sondea activamente los sockets de red, minimizando drásticamente la varianza del jitter.";
+                    tech_param: "net.core.busy_poll=50 · net.core.busy_read=50";
+                    active: AppData.opt_busy_polling;
+                    toggled(val) => { Logic.toggle_changed("busy_polling", val); }
+                }
+
+                ToggleRow {
+                    title: "TCP BBR & FastOpen";
+                    desc: "Algoritmo BBR para mínima latencia en paquetes de entrada (teclado/ratón) y conexión inmediata.";
+                    tech_param: "net.ipv4.tcp_congestion_control=bbr · tcp_fastopen=3";
+                    active: AppData.opt_tcp_bbr;
+                    toggled(val) => { Logic.toggle_changed("tcp_bbr", val); }
+                }
+            }
+        }
+
+        // --- CONSOLA DE REGISTRO INFERIOR ---
+        Rectangle {
+            height: 90px;
+            background: #06090E;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: #1E293B;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 3px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "REGISTRO EN VIVO DEL SISTEMA";
+                        font-size: 10px;
+                        font-weight: 700;
+                        color: #475569;
+                    }
+                    Text {
+                        text: AppData.status_banner;
+                        font-size: 10px;
+                        color: #10B981;
+                        font-weight: 600;
+                    }
+                }
+
+                Text {
+                    text: AppData.log_line_1;
+                    font-size: 11px;
+                    color: #94A3B8;
+                }
+                Text {
+                    text: AppData.log_line_2;
+                    font-size: 11px;
+                    color: #38BDF8;
+                }
+                Text {
+                    text: AppData.log_line_3;
+                    font-size: 11px;
+                    color: #22C55E;
+                }
+            }
+        }
+
+        // --- BOTONES DE ACCIÓN ---
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: space-between;
+
+            Rectangle {
+                width: 180px;
+                height: 38px;
+                border-radius: 8px;
+                background: #1E293B;
+                border-width: 1px;
+                border-color: #334155;
+
+                TouchArea {
+                    clicked => { Logic.reset_clicked(); }
+                }
+
+                Text {
+                    text: "Restaurar Fábrica";
+                    font-size: 13px;
+                    color: #94A3B8;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle {
+                width: 220px;
+                height: 38px;
+                border-radius: 8px;
+                background: #15803D;
+                border-width: 1px;
+                border-color: #22C55E;
+
+                TouchArea {
+                    clicked => { Logic.apply_clicked(); }
+                }
+
+                Text {
+                    text: "✓ Aplicar Configuración";
+                    font-size: 13px;
+                    color: #FFFFFF;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

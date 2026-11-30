@@ -1,0 +1,2215 @@
+<!doctype html>
+<html lang="es" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RTW89 Gaming Control Center — Optimizer &amp; Latency Hub</title>
+    <meta
+      name="description"
+      content="Panel de control y optimizador de ultra-baja latencia para tarjetas Wi-Fi Realtek RTL8852BE 1T1R en Linux/Fedora, optimizado para GeForce NOW y juego en la nube."
+    />
+    <meta property="og:title" content="RTW89 Gaming Control Center — Optimizer &amp; Latency Hub" />
+    <meta
+      property="og:description"
+      content="Panel de control y optimizador de ultra-baja latencia para tarjetas Wi-Fi Realtek RTL8852BE 1T1R en Linux/Fedora, optimizado para GeForce NOW."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Fonts: Outfit (Display), Plus Jakarta Sans (Body), JetBrains Mono (Telemetry & Terminal) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      if (window.tailwind) {
+        window.tailwind.config = {
+          darkMode: 'class',
+          theme: {
+            extend: {
+              colors: {
+                obsidian: '#0B0F17',
+                panel: '#111827',
+                nvidia: '#76B900',
+                'nvidia-bright': '#8ED600',
+                'emerald-neon': '#10B981',
+                'cyber-cyan': '#06B6D4',
+              },
+              fontFamily: {
+                display: ['Outfit', 'system-ui', 'sans-serif'],
+                sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+                mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+              },
+            },
+          },
+        };
+      }
+    </script>
+
+    <!-- Lucide Icons via CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- D3.js v7 via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+
+    <style>
+      :root {
+        --bg-obsidian: #0b0f17;
+        --surface-glass: rgba(16, 23, 38, 0.72);
+        --surface-glass-hover: rgba(20, 29, 48, 0.84);
+        --border-subtle: rgba(148, 163, 184, 0.14);
+        --border-active: rgba(118, 185, 0, 0.44);
+        --nvidia-green: #76b900;
+        --nvidia-bright: #95e000;
+        --emerald-neon: #10b981;
+        --cyber-cyan: #06b6d4;
+        --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background-color: var(--bg-obsidian);
+        color: #e6edf7;
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
+      }
+
+      /* Subtle hardware cockpit ambient backdrop */
+      .cockpit-bg {
+        background-color: #0b0f17;
+        background-image:
+          radial-gradient(65rem 36rem at 12% -8%, rgba(118, 185, 0, 0.11), transparent 58%),
+          radial-gradient(52rem 32rem at 92% 4%, rgba(6, 182, 212, 0.09), transparent 56%),
+          linear-gradient(rgba(148, 163, 184, 0.032) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(148, 163, 184, 0.032) 1px, transparent 1px);
+        background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+        transition: background-image 400ms var(--ease-out-expo);
+      }
+
+      body[data-gaming-mode="off"] .cockpit-bg {
+        background-image:
+          radial-gradient(55rem 30rem at 15% -10%, rgba(71, 85, 105, 0.12), transparent 60%),
+          radial-gradient(48rem 28rem at 92% 4%, rgba(6, 182, 212, 0.05), transparent 56%),
+          linear-gradient(rgba(148, 163, 184, 0.028) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(148, 163, 184, 0.028) 1px, transparent 1px);
+      }
+
+      /* Single-elevation glassmorphism surface */
+      .glass-card {
+        background: var(--surface-glass);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid var(--border-subtle);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        transition:
+          border-color 180ms var(--ease-out-expo),
+          background-color 180ms var(--ease-out-expo),
+          box-shadow 180ms var(--ease-out-expo),
+          transform 180ms var(--ease-out-expo);
+      }
+
+      .glass-card-interactive:hover {
+        background: var(--surface-glass-hover);
+        border-color: rgba(148, 163, 184, 0.28);
+      }
+
+      .toggle-card[data-active="true"] {
+        border-color: rgba(118, 185, 0, 0.36);
+        box-shadow:
+          inset 0 1px 0 rgba(149, 224, 0, 0.16),
+          0 8px 26px -14px rgba(118, 185, 0, 0.35);
+      }
+
+      .toggle-card[data-active="true"]:hover {
+        border-color: rgba(118, 185, 0, 0.56);
+      }
+
+      /* Telemetry cards */
+      .telemetry-card {
+        position: relative;
+        overflow: hidden;
+      }
+
+      .telemetry-card::before {
+        content: '';
+        position: absolute;
+        inset: 0 0 auto 0;
+        height: 1px;
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          rgba(6, 182, 212, 0.45) 50%,
+          transparent 100%
+        );
+        opacity: 0.7;
+      }
+
+      /* Subtle live telemetry blink / refresh cue */
+      @keyframes telemetryPulse {
+        0% {
+          opacity: 1;
+        }
+        45% {
+          opacity: 0.68;
+        }
+        100% {
+          opacity: 1;
+        }
+      }
+
+      .telemetry-blink {
+        animation: telemetryPulse 420ms var(--ease-out-expo);
+      }
+
+      @keyframes masterSweep {
+        0% {
+          transform: translateX(-110%) skewX(-18deg);
+          opacity: 0;
+        }
+        35% {
+          opacity: 0.45;
+        }
+        100% {
+          transform: translateX(220%) skewX(-18deg);
+          opacity: 0;
+        }
+      }
+
+      .master-sweep-active::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 45%;
+        background: linear-gradient(
+          90deg,
+          transparent,
+          rgba(149, 224, 0, 0.35),
+          transparent
+        );
+        pointer-events: none;
+        animation: masterSweep 700ms var(--ease-out-expo) forwards;
+      }
+
+      /* Tactile Toggle Switch (NVIDIA / Razer Hardware Feel) */
+      .hw-switch {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        width: 56px;
+        height: 30px;
+        padding: 3px;
+        border-radius: 9999px;
+        background: #172033;
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        cursor: pointer;
+        flex-shrink: 0;
+        transition:
+          background-color 200ms var(--ease-out-expo),
+          border-color 200ms var(--ease-out-expo),
+          box-shadow 200ms var(--ease-out-expo);
+      }
+
+      .hw-switch::before {
+        content: '';
+        position: absolute;
+        inset: -7px;
+      }
+
+      .hw-switch-thumb {
+        width: 22px;
+        height: 22px;
+        border-radius: 9999px;
+        background: linear-gradient(180deg, #e2e8f0 0%, #94a3b8 100%);
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+        transform: translateX(0);
+        transition:
+          transform 200ms var(--ease-out-expo),
+          background 200ms var(--ease-out-expo),
+          box-shadow 200ms var(--ease-out-expo);
+      }
+
+      .hw-switch[aria-checked="true"] {
+        background: linear-gradient(90deg, #5c9100 0%, #76b900 55%, #10b981 100%);
+        border-color: rgba(149, 224, 0, 0.72);
+        box-shadow: 0 0 18px -2px rgba(118, 185, 0, 0.55);
+      }
+
+      .hw-switch[aria-checked="true"] .hw-switch-thumb {
+        transform: translateX(26px);
+        background: linear-gradient(180deg, #ffffff 0%, #e8ffd1 100%);
+        box-shadow: 0 2px 8px rgba(7, 17, 5, 0.6);
+      }
+
+      /* Master Switch Button */
+      .master-switch-btn {
+        position: relative;
+        overflow: hidden;
+        transition:
+          border-color 220ms var(--ease-out-expo),
+          background-color 220ms var(--ease-out-expo),
+          box-shadow 220ms var(--ease-out-expo),
+          transform 140ms var(--ease-out-expo);
+      }
+
+      .master-switch-btn:active {
+        transform: scale(0.985);
+      }
+
+      .master-switch-btn[aria-checked="true"] {
+        background: linear-gradient(135deg, rgba(118, 185, 0, 0.2) 0%, rgba(16, 185, 129, 0.14) 100%);
+        border-color: rgba(118, 185, 0, 0.65);
+        box-shadow:
+          0 0 32px -10px rgba(118, 185, 0, 0.62),
+          inset 0 1px 0 rgba(180, 255, 68, 0.26);
+      }
+
+      .master-switch-btn[aria-checked="false"] {
+        background: rgba(15, 23, 42, 0.78);
+        border-color: rgba(148, 163, 184, 0.22);
+      }
+
+      /* Primary NVIDIA CTA Glow */
+      .btn-apply {
+        background: linear-gradient(135deg, #82cc00 0%, #76b900 55%, #5e9b00 100%);
+        color: #071204;
+        box-shadow:
+          0 0 24px -6px rgba(118, 185, 0, 0.68),
+          inset 0 1px 0 rgba(226, 255, 168, 0.55);
+        transition:
+          filter 160ms var(--ease-out-expo),
+          box-shadow 160ms var(--ease-out-expo),
+          transform 140ms var(--ease-out-expo);
+      }
+
+      .btn-apply:hover {
+        filter: brightness(1.08);
+        box-shadow:
+          0 0 30px -4px rgba(118, 185, 0, 0.85),
+          inset 0 1px 0 rgba(235, 255, 196, 0.7);
+      }
+
+      .btn-apply:active {
+        transform: translateY(1px);
+      }
+
+      /* Accessible focus ring */
+      button:focus-visible {
+        outline: 2px solid #22d3ee;
+        outline-offset: 2px;
+      }
+
+      /* Tabular numbers everywhere numeric */
+      .tabular-nums {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Terminal scrollbar */
+      .terminal-scroll::-webkit-scrollbar {
+        width: 8px;
+      }
+      .terminal-scroll::-webkit-scrollbar-track {
+        background: #06090f;
+      }
+      .terminal-scroll::-webkit-scrollbar-thumb {
+        background: #1e293b;
+        border-radius: 4px;
+      }
+      .terminal-scroll::-webkit-scrollbar-thumb:hover {
+        background: #334155;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .telemetry-blink,
+        .master-sweep-active::after {
+          animation: none !important;
+        }
+        * {
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+
+  <body class="cockpit-bg min-h-screen text-slate-100 antialiased selection:bg-[#76B900]/30 selection:text-white" data-gaming-mode="on">
+    <div class="mx-auto max-w-[1280px] px-4 py-4 sm:px-6 lg:px-8 lg:py-5">
+      <!-- 1. CABECERA -->
+      <header class="glass-card rounded-2xl p-4 sm:p-5">
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <!-- Brand & Hardware Status Strip -->
+          <div class="min-w-0 space-y-2.5">
+            <div class="flex items-center gap-3">
+              <!-- Custom Hardware RF Shield Emblem -->
+              <div
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#76B900]/40 bg-[#76B900]/10 text-[#95E000]"
+                aria-hidden="true"
+              >
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+                  <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+                  <path d="M2 8.82a15 15 0 0 1 20 0" opacity="0.45" />
+                  <circle cx="12" cy="19.5" r="1.5" fill="currentColor" />
+                </svg>
+              </div>
+              <div class="min-w-0">
+                <p class="font-mono text-[11px] font-medium tracking-wider text-[#22D3EE]">
+                  RTW89 Gaming Control Center
+                </p>
+                <h1 class="font-display text-xl font-bold tracking-tight text-white sm:text-2xl leading-tight">
+                  RTW89 Optimizer &amp; Latency Hub
+                </h1>
+              </div>
+            </div>
+
+            <!-- Hardware & Driver Status Badges -->
+            <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+              <div class="inline-flex items-center gap-2 rounded-lg border border-slate-700/80 bg-[#080C14]/85 px-2.5 py-1 text-slate-200">
+                <i data-lucide="cpu" class="h-3.5 w-3.5 shrink-0 text-[#06B6D4]"></i>
+                <span>Hardware: HP 15-fc0xxx | Realtek RTL8852BE [1T1R AUX]</span>
+              </div>
+              <div class="inline-flex items-center gap-2 rounded-lg border border-[#76B900]/35 bg-[#76B900]/10 px-2.5 py-1 text-[#B4F042]">
+                <i data-lucide="shield-check" class="h-3.5 w-3.5 shrink-0 text-[#8ED600]"></i>
+                <span>Driver: Parche 1T1R Activo</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Switch Maestro Destacado -->
+          <div class="w-full lg:w-auto lg:shrink-0">
+            <button
+              id="master-gaming-switch"
+              type="button"
+              role="switch"
+              aria-checked="true"
+              aria-label="Modo GeForce NOW / Gaming"
+              class="master-switch-btn group flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left sm:gap-5 sm:px-4 lg:w-auto lg:min-w-[332px]"
+            >
+              <div class="flex flex-1 items-center gap-3 min-w-0">
+                <div
+                  id="master-icon-box"
+                  class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#76B900]/50 bg-[#76B900]/20 text-[#A8F024] transition-colors sm:h-10 sm:w-10"
+                >
+                  <i data-lucide="zap" class="h-4 w-4 sm:h-5 sm:w-5"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="font-display text-sm font-semibold text-white truncate sm:text-base">
+                    Modo GeForce NOW / Gaming
+                  </div>
+                  <div
+                    id="master-status-subtitle"
+                    class="mt-0.5 font-mono text-[11px] text-[#A8F024] tabular-nums truncate sm:text-xs"
+                  >
+                    ULTRA-BAJA LATENCIA · 6/6 ACTIVAS
+                  </div>
+                </div>
+              </div>
+
+              <!-- Master visual track -->
+              <span
+                class="relative inline-flex h-7 w-[54px] shrink-0 items-center rounded-full border p-1 transition-all duration-200 sm:h-8 sm:w-[60px]"
+                id="master-switch-track"
+                style="background: linear-gradient(90deg, #5c9100 0%, #76b900 55%, #10b981 100%); border-color: rgba(149, 224, 0, 0.78); box-shadow: 0 0 20px -2px rgba(118, 185, 0, 0.65);"
+                aria-hidden="true"
+              >
+                <span
+                  id="master-switch-knob"
+                  class="h-5 w-5 rounded-full bg-white shadow-md transition-transform duration-200 sm:h-6 sm:w-6"
+                  style="transform: translateX(24px);"
+                ></span>
+              </span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="mt-4 space-y-4">
+        <!-- 2. BARRA DE TELEMETRÍA EN VIVO (4 Cards) -->
+        <section aria-label="Telemetría en vivo">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <!-- Card 1: Latencia Router (con gráfico D3.js de 60s) -->
+            <article
+              class="glass-card telemetry-card flex flex-col justify-between rounded-xl p-3.5"
+              data-testid="telemetry-latency"
+            >
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-medium text-slate-400">Latencia Router</span>
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span
+                      id="metric-latency-range"
+                      class="font-mono text-[10px] text-slate-400 tabular-nums truncate"
+                    >
+                      60s · 0.8–1.0 ms
+                    </span>
+                    <i data-lucide="activity" class="h-3.5 w-3.5 shrink-0 text-[#06B6D4]"></i>
+                  </div>
+                </div>
+                <div class="mt-1.5 flex items-baseline justify-between gap-2">
+                  <div
+                    id="metric-latency-value"
+                    class="font-mono text-2xl font-bold tracking-tight text-[#22D3EE] tabular-nums"
+                  >
+                    0.9 ms
+                  </div>
+                  <p
+                    id="metric-jitter-sub"
+                    class="font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap"
+                  >
+                    Jitter: ±0.1 ms
+                  </p>
+                </div>
+              </div>
+
+              <!-- Gráfico D3.js: Historial de latencia últimos 60 segundos -->
+              <div
+                id="latency-d3-chart"
+                data-testid="latency-d3-chart"
+                class="mt-2 h-[60px] w-full select-none"
+                role="img"
+                aria-label="Gráfico D3 de tendencia de latencia del router en los últimos 60 segundos"
+              ></div>
+            </article>
+
+            <!-- Card 2: Señal Antena AUX -->
+            <article
+              class="glass-card telemetry-card flex flex-col justify-between rounded-xl p-3.5"
+              data-testid="telemetry-signal"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-medium text-slate-400">Señal Antena AUX</span>
+                <i data-lucide="radio" class="h-4 w-4 text-[#06B6D4]"></i>
+              </div>
+              <div class="my-2 flex items-baseline justify-between gap-2">
+                <div
+                  id="metric-signal-value"
+                  class="font-mono text-2xl font-bold tracking-tight text-[#22D3EE] tabular-nums"
+                >
+                  -25 dBm
+                </div>
+                <div class="flex items-end gap-1 h-5" aria-hidden="true" id="signal-bars">
+                  <span class="w-1.5 h-2 rounded-xs bg-[#10B981]"></span>
+                  <span class="w-1.5 h-3 rounded-xs bg-[#10B981]"></span>
+                  <span class="w-1.5 h-3.5 rounded-xs bg-[#10B981]"></span>
+                  <span class="w-1.5 h-4 rounded-xs bg-[#22D3EE]"></span>
+                  <span class="w-1.5 h-5 rounded-xs bg-[#22D3EE]"></span>
+                </div>
+              </div>
+              <p id="metric-signal-sub" class="font-mono text-xs text-slate-400">
+                Cadena única limpia 1T1R
+              </p>
+            </article>
+
+            <!-- Card 3: Velocidad Enlace (PHY) — Subida/Bajada D3.js 60s -->
+            <article
+              class="glass-card telemetry-card flex flex-col justify-between rounded-xl p-3.5"
+              data-testid="telemetry-phy"
+            >
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-medium text-slate-400">Velocidad Enlace (PHY)</span>
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span
+                      id="metric-phy-sub"
+                      class="font-mono text-[10px] text-slate-400 tabular-nums truncate"
+                    >
+                      80 MHz VHT-MCS 9
+                    </span>
+                    <i data-lucide="gauge" class="h-3.5 w-3.5 shrink-0 text-[#06B6D4]"></i>
+                  </div>
+                </div>
+                <div
+                  id="metric-phy-value"
+                  class="mt-1.5 flex items-baseline justify-between gap-2 font-mono tabular-nums"
+                >
+                  <div class="flex items-baseline gap-1 min-w-0">
+                    <span class="text-[10px] font-semibold text-[#22D3EE]">↑ Sub</span>
+                    <span id="metric-tx-value" class="text-[15px] font-bold text-[#22D3EE]">433.3</span>
+                  </div>
+                  <div class="flex items-baseline gap-1 min-w-0">
+                    <span class="text-[10px] font-semibold text-[#34D399]">↓ Baj</span>
+                    <span id="metric-rx-value" class="text-[15px] font-bold text-[#34D399]">390.0</span>
+                  </div>
+                  <span class="text-[10px] text-slate-500 shrink-0">Mbps</span>
+                </div>
+              </div>
+
+              <!-- Gráfico D3.js: Historial de velocidad Subida (TX) / Bajada (RX) últimos 60s -->
+              <div
+                id="phy-d3-chart"
+                data-testid="phy-d3-chart"
+                class="mt-2 h-[60px] w-full select-none"
+                role="img"
+                aria-label="Gráfico D3 interactivo de velocidad de internet subida y bajada en los últimos 60 segundos"
+              ></div>
+            </article>
+
+            <!-- Card 4: Red Conectada -->
+            <article
+              class="glass-card telemetry-card flex flex-col justify-between rounded-xl p-3.5"
+              data-testid="telemetry-network"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-medium text-slate-400">Red Conectada</span>
+                <i data-lucide="wifi" class="h-4 w-4 text-[#06B6D4]"></i>
+              </div>
+              <div class="my-1.5">
+                <div
+                  id="metric-network-value"
+                  class="font-mono text-lg font-bold tracking-tight text-white truncate"
+                >
+                  Vasquez_5G
+                </div>
+                <p id="metric-network-sub" class="mt-0.5 font-mono text-xs text-[#22D3EE] tabular-nums">
+                  Canal 157 - 5785 MHz
+                </p>
+              </div>
+              <p id="metric-bssid-sub" class="font-mono text-[11px] text-slate-400 tabular-nums truncate">
+                BSSID: 00:11:41:14:28:1A (Fijado)
+              </p>
+            </article>
+          </div>
+        </section>
+
+        <!-- 3. PANEL DE INTERRUPTORES DE OPTIMIZACIÓN (6 Toggles) -->
+        <section aria-labelledby="optimizations-heading">
+          <div class="mb-2.5 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 id="optimizations-heading" class="font-display text-base font-semibold text-white sm:text-lg">
+                Módulos de Optimización RTW89 &amp; Kernel
+              </h2>
+              <p class="text-xs text-slate-400">
+                Ajustes de controlador, bus PCIe y pila de red en Fedora Linux para streaming sin micro-cortes.
+              </p>
+            </div>
+            <div class="font-mono text-xs text-slate-400 tabular-nums">
+              Perfil activo: <span id="active-count-label" class="font-semibold text-[#95E000]">6 / 6</span>
+            </div>
+          </div>
+
+          <div id="toggles-grid" class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <!-- Rendered deterministically by RTW89Controller -->
+          </div>
+        </section>
+
+        <!-- 5. BARRA DE ACCIÓN (Aplicar Configuración / Restaurar Fábrica) -->
+        <section
+          aria-label="Acciones de configuración"
+          class="glass-card rounded-xl px-4 py-3.5 sm:px-5"
+        >
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div class="space-y-0.5 min-w-0">
+              <div id="config-sync-status" class="text-sm font-medium text-slate-200">
+                Configuración sincronizada — Perfil GeForce NOW listo para aplicar
+              </div>
+              <div class="font-mono text-xs text-slate-400 truncate">
+                Interfaz Rust Bridge: <span class="text-[#22D3EE]">window.RTW89_API</span> · Interfaz objetivo: wlp1s0
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button
+                id="btn-factory-reset"
+                type="button"
+                class="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-slate-500 hover:bg-slate-700/80 hover:text-white whitespace-nowrap shrink-0"
+              >
+                <i data-lucide="rotate-ccw" class="h-4 w-4"></i>
+                <span>Restaurar Fábrica</span>
+              </button>
+
+              <button
+                id="btn-apply-config"
+                type="button"
+                class="btn-apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-bold whitespace-nowrap shrink-0"
+              >
+                <i data-lucide="check-circle-2" class="h-4 w-4"></i>
+                <span id="btn-apply-label">Aplicar Configuración</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. CONSOLA DE REGISTRO (Log Terminal) -->
+        <section aria-labelledby="terminal-heading" class="overflow-hidden rounded-xl border border-slate-800/90 bg-[#06090F]">
+          <div class="flex items-center justify-between border-b border-slate-800/80 bg-[#0A101D] px-4 py-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <i data-lucide="terminal" class="h-4 w-4 shrink-0 text-[#06B6D4]"></i>
+              <h2 id="terminal-heading" class="font-mono text-xs font-semibold text-slate-200 truncate">
+                Consola de Registro — RTW89 Daemon / Kernel Output
+              </h2>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <span id="log-count-label" class="font-mono text-[11px] text-slate-500 tabular-nums">
+                0 eventos
+              </span>
+              <button
+                id="btn-clear-logs"
+                type="button"
+                aria-label="Limpiar consola de registro"
+                class="rounded-md border border-slate-700/80 bg-slate-900 px-2.5 py-1 font-mono text-[11px] text-slate-300 transition-colors hover:border-slate-500 hover:text-white whitespace-nowrap"
+              >
+                Limpiar
+              </button>
+            </div>
+          </div>
+
+          <div
+            id="log-terminal"
+            role="log"
+            aria-live="polite"
+            aria-label="Registro de eventos de optimización"
+            class="terminal-scroll h-32 overflow-y-auto px-4 py-2.5 font-mono text-xs leading-relaxed text-slate-300"
+          ></div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      (function () {
+        'use strict';
+
+        /**
+         * Definición de los 6 módulos de optimización para Realtek RTL8852BE (RTW89) en Fedora Linux.
+         * Preparado para ser consumido directamente por un backend Rust (Tauri / wry / daemon local).
+         */
+        const OPTIMIZATION_MODULES = [
+          {
+            id: 'zero_sleep',
+            title: 'Zero-Sleep Radio',
+            description:
+              'Desactiva el modo de bajo consumo (ps_mode) en el firmware. Elimina retardos al recibir paquetes.',
+            param: 'rtw89_core.disable_ps_mode=Y',
+            icon: 'radio-tower',
+            logOn: '[INFO] Zero-Sleep Radio activado (ps_mode=0 en firmware RTL8852BE)',
+            logOff: '[WARN] Zero-Sleep Radio desactivado — ahorro energético de radio restaurado',
+            defaultGaming: true,
+          },
+          {
+            id: 'no_aspm',
+            title: 'Bus PCIe Sin Reposo (No-ASPM)',
+            description:
+              'Fuerza el bus PCIe a permanecer en L0 (sin estados L1/L1SS) para respuesta de interrupciones inmediata.',
+            param: 'rtw89_pci.disable_aspm_l1=Y · l1ss=Y',
+            icon: 'cpu',
+            logOn: '[INFO] Bus PCIe fijado en estado L0 (ASPM L1/L1SS deshabilitado)',
+            logOff: '[WARN] No-ASPM desactivado — control de energía PCIe L1 delegado al kernel',
+            defaultGaming: true,
+          },
+          {
+            id: 'bssid_lock',
+            title: 'Bloqueo Anti-Roaming (BSSID Lock)',
+            description:
+              'Fija la MAC del router (00:11:41:14:28:1A) para suprimir escaneos en segundo plano que causan tirones cada 60s.',
+            param: 'nmcli bssid=00:11:41:14:28:1A',
+            icon: 'lock',
+            logOn: '[INFO] BSSID Lock aplicado a 00:11:41:14:28:1A',
+            logOff: '[WARN] BSSID Lock liberado — escaneo de roaming en segundo plano habilitado',
+            defaultGaming: true,
+          },
+          {
+            id: 'udp_buffers',
+            title: 'Buffers UDP de 16 MB',
+            description:
+              'Amplía las colas del kernel para evitar desbordes y pérdida de fotogramas en ráfagas de 60/120 FPS.',
+            param: 'rmem_max=16777216 · wmem_max=16777216',
+            icon: 'database',
+            logOn: '[INFO] Buffers UDP ampliados a 16 MB (rmem_max / wmem_max = 16777216)',
+            logOff: '[WARN] Buffers UDP restaurados a valores estándar del kernel',
+            defaultGaming: true,
+          },
+          {
+            id: 'busy_polling',
+            title: 'Sondeo Activo de Sockets (Busy Polling 50µs)',
+            description:
+              'La CPU sondea directamente la tarjeta de red, minimizando la varianza del jitter.',
+            param: 'net.core.busy_poll=50 · busy_read=50',
+            icon: 'activity',
+            logOn: '[INFO] Busy Polling configurado a 50 µs en cola NAPI de sockets',
+            logOff: '[WARN] Sondeo activo desactivado (net.core.busy_poll=0)',
+            defaultGaming: true,
+          },
+          {
+            id: 'tcp_bbr',
+            title: 'TCP BBR & FastOpen',
+            description:
+              'Algoritmo BBR para mínima latencia en paquetes de entrada (teclado/ratón).',
+            param: 'tcp_congestion_control=bbr · fastopen=3',
+            icon: 'gauge',
+            logOn: '[INFO] TCP BBR v2 y TCP FastOpen (3) habilitados para paquetes de entrada',
+            logOff: '[WARN] Control de congestión TCP restaurado a CUBIC estándar',
+            defaultGaming: true,
+          },
+        ];
+
+        const HARDWARE_INFO = Object.freeze({
+          host: 'HP 15-fc0xxx',
+          chipset: 'Realtek RTL8852BE',
+          antennaMode: '1T1R AUX',
+          driver: 'Parche 1T1R Activo',
+          interfaceName: 'wlp1s0',
+          ssid: 'Vasquez_5G',
+          channel: 157,
+          frequencyMhz: 5785,
+          bssid: '00:11:41:14:28:1A',
+        });
+
+        /* Fallback inline SVGs en caso de abrir el archivo offline sin CDN de Lucide */
+        const FALLBACK_ICONS = {
+          'radio-tower':
+            '<svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 16.1C1 12.2 1 5.8 4.9 1.9"/><path d="M7.8 4.7a6.14 6.14 0 0 0-.8 7.5"/><circle cx="12" cy="9" r="2"/><path d="M16.2 4.8c2 2 2.26 5.11.8 7.47"/><path d="M19.1 1.9a9.96 9.96 0 0 1 0 14.1"/><path d="M9.5 18h5"/><path d="m8 22 4-11 4 11"/></svg>',
+          cpu: '<svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></svg>',
+          lock: '<svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+          database:
+            '<svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>',
+          activity:
+            '<svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
+          gauge:
+            '<svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>',
+        };
+
+        const LATENCY_HISTORY_SECONDS = 60;
+
+        function createInitialLatencyHistory() {
+          const now = Date.now();
+          const series = [];
+          for (let i = LATENCY_HISTORY_SECONDS - 1; i >= 0; i -= 1) {
+            const wave = Math.sin(i * 0.42) * 0.08 + Math.cos(i * 0.95) * 0.04;
+            const ms = i === 0 ? 0.9 : Number(Math.max(0.7, 0.9 + wave).toFixed(1));
+            series.push({
+              timestamp: now - i * 1000,
+              ms: ms,
+            });
+          }
+          return series;
+        }
+
+        function createInitialSpeedHistory() {
+          const now = Date.now();
+          const series = [];
+          for (let i = LATENCY_HISTORY_SECONDS - 1; i >= 0; i -= 1) {
+            const txWave = Math.sin(i * 0.28) * 4.2 + Math.cos(i * 0.72) * 2.1;
+            const rxWave = Math.cos(i * 0.34) * 6.5 + Math.sin(i * 0.85) * 3.0;
+            const txMbps = i === 0 ? 433.3 : Number(Math.max(200, Math.min(433.3, 428.5 + txWave)).toFixed(1));
+            const rxMbps = i === 0 ? 390.0 : Number(Math.max(180, Math.min(395.0, 384.5 + rxWave)).toFixed(1));
+            series.push({
+              timestamp: now - i * 1000,
+              txMbps: txMbps,
+              rxMbps: rxMbps,
+            });
+          }
+          return series;
+        }
+
+        /**
+         * Estado interno centralizado
+         */
+        const state = {
+          toggles: {
+            zero_sleep: true,
+            no_aspm: true,
+            bssid_lock: true,
+            udp_buffers: true,
+            busy_polling: true,
+            tcp_bbr: true,
+          },
+          appliedSnapshot: {
+            zero_sleep: true,
+            no_aspm: true,
+            bssid_lock: true,
+            udp_buffers: true,
+            busy_polling: true,
+            tcp_bbr: true,
+          },
+          masterMode: true,
+          pendingChanges: false,
+          telemetrySource: 'simulated',
+          telemetry: {
+            latencyMs: 0.9,
+            jitterMs: 0.1,
+            signalDbm: -25,
+            txMbps: 433.3,
+            rxMbps: 390.0,
+            phySpec: '80 MHz VHT-MCS 9',
+            ssid: HARDWARE_INFO.ssid,
+            channel: HARDWARE_INFO.channel,
+            frequencyMhz: HARDWARE_INFO.frequencyMhz,
+          },
+          latencyHistory: createInitialLatencyHistory(),
+          speedHistory: createInitialSpeedHistory(),
+          hoveredLatencyIndex: null,
+          hoveredSpeedIndex: null,
+          logs: [],
+        };
+
+        const listeners = new Set();
+        let rustBridgeHandler = null;
+        let telemetryTimer = null;
+        let d3ChartCtx = null;
+        let d3SpeedChartCtx = null;
+
+        function pushLatencySample(msValue, timestampMs) {
+          const clamped = Math.max(0.1, Number(Number(msValue).toFixed(2)));
+          state.latencyHistory.push({
+            timestamp: typeof timestampMs === 'number' ? timestampMs : Date.now(),
+            ms: clamped,
+          });
+          while (state.latencyHistory.length > LATENCY_HISTORY_SECONDS) {
+            state.latencyHistory.shift();
+          }
+        }
+
+        function pushSpeedSample(txValue, rxValue, timestampMs) {
+          const tx = Math.max(0, Number(Number(txValue).toFixed(1)));
+          const rx = Math.max(0, Number(Number(rxValue).toFixed(1)));
+          state.speedHistory.push({
+            timestamp: typeof timestampMs === 'number' ? timestampMs : Date.now(),
+            txMbps: tx,
+            rxMbps: rx,
+          });
+          while (state.speedHistory.length > LATENCY_HISTORY_SECONDS) {
+            state.speedHistory.shift();
+          }
+        }
+
+        function formatTimestamp(dateObj) {
+          const d = dateObj || new Date();
+          const pad = (n) => String(n).padStart(2, '0');
+          return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+        }
+
+        function countActiveToggles(togglesObj) {
+          return OPTIMIZATION_MODULES.reduce(
+            (acc, mod) => acc + (togglesObj[mod.id] ? 1 : 0),
+            0
+          );
+        }
+
+        function hasUnappliedChanges() {
+          return OPTIMIZATION_MODULES.some(
+            (mod) => state.toggles[mod.id] !== state.appliedSnapshot[mod.id]
+          );
+        }
+
+        function computeTargetTelemetry(togglesObj) {
+          const active = countActiveToggles(togglesObj);
+          const ratio = active / OPTIMIZATION_MODULES.length;
+          // Perfil 6/6: 0.9 ms ±0.1 ms, -25 dBm, TX 433.3 / RX 390.0 Mbps
+          // Sin optimizaciones: ~2.9 ms ±1.2 ms debido a ps_mode, ASPM L1 y escaneos roaming
+          let latencyBase = 0.9 + (1 - ratio) * 2.0;
+          if (!togglesObj.zero_sleep) latencyBase += 0.4;
+          if (!togglesObj.no_aspm) latencyBase += 0.3;
+          let jitterBase = 0.1 + (1 - ratio) * 0.9;
+          if (!togglesObj.busy_polling) jitterBase += 0.2;
+          if (!togglesObj.bssid_lock) jitterBase += 0.2;
+
+          let txBase = 433.3;
+          if (!togglesObj.zero_sleep) txBase -= 26.0;
+          if (!togglesObj.tcp_bbr) txBase -= 17.3;
+
+          let rxBase = 390.0;
+          if (!togglesObj.udp_buffers) rxBase -= 39.0;
+          if (!togglesObj.no_aspm) rxBase -= 18.0;
+          if (!togglesObj.bssid_lock) rxBase -= 12.0;
+
+          return {
+            latencyMs: Number(latencyBase.toFixed(1)),
+            jitterMs: Number(jitterBase.toFixed(1)),
+            signalDbm: togglesObj.zero_sleep ? -25 : -27,
+            txMbps: Number(txBase.toFixed(1)),
+            rxMbps: Number(rxBase.toFixed(1)),
+          };
+        }
+
+        function notifyListeners(eventType, payload) {
+          const snapshot = window.RTW89_API.getState();
+          listeners.forEach((fn) => {
+            try {
+              fn(snapshot, eventType, payload);
+            } catch (_err) {
+              // Ignorar errores de suscriptores externos
+            }
+          });
+        }
+
+        function dispatchToRustBridge(command, payload) {
+          if (typeof rustBridgeHandler === 'function') {
+            return rustBridgeHandler(command, payload);
+          }
+          // Integración automática si se ejecuta dentro de Tauri v1/v2
+          if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function') {
+            return window.__TAURI__.core.invoke(command, { payload });
+          }
+          if (window.__TAURI_INVOKE__ && typeof window.__TAURI_INVOKE__ === 'function') {
+            return window.__TAURI_INVOKE__(command, { payload });
+          }
+          // Integración automática WebKitGTK (wry / GTK-rs)
+          if (
+            window.webkit &&
+            window.webkit.messageHandlers &&
+            window.webkit.messageHandlers.rtw89
+          ) {
+            window.webkit.messageHandlers.rtw89.postMessage({ command, payload });
+          }
+          return null;
+        }
+
+        /* ================= RENDERIZADO DOM ================= */
+
+        function triggerBlink(el) {
+          if (!el) return;
+          el.classList.remove('telemetry-blink');
+          void el.offsetWidth;
+          el.classList.add('telemetry-blink');
+        }
+
+        function renderIcons() {
+          if (window.lucide && typeof window.lucide.createIcons === 'function') {
+            window.lucide.createIcons();
+            return;
+          }
+          document.querySelectorAll('[data-lucide]').forEach((el) => {
+            const name = el.getAttribute('data-lucide');
+            if (FALLBACK_ICONS[name]) {
+              el.outerHTML = FALLBACK_ICONS[name];
+            }
+          });
+        }
+
+        function renderTogglesGrid() {
+          const grid = document.getElementById('toggles-grid');
+          if (!grid) return;
+
+          grid.innerHTML = OPTIMIZATION_MODULES.map((mod) => {
+            const isOn = Boolean(state.toggles[mod.id]);
+            const badgeText = isOn ? 'ON' : 'OFF';
+            const badgeClass = isOn
+              ? 'border-[#76B900]/50 bg-[#76B900]/15 text-[#A8F024]'
+              : 'border-slate-700 bg-slate-800/80 text-slate-400';
+            const iconBoxClass = isOn
+              ? 'border-[#76B900]/45 bg-[#76B900]/15 text-[#95E000]'
+              : 'border-slate-700/80 bg-slate-900/80 text-slate-400';
+
+            return (
+              '<article class="glass-card glass-card-interactive toggle-card flex flex-col justify-between rounded-xl p-4" data-toggle-card="' +
+              mod.id +
+              '" data-active="' +
+              String(isOn) +
+              '">' +
+              '  <div>' +
+              '    <div class="flex items-start justify-between gap-3">' +
+              '      <div class="flex items-start gap-2.5 min-w-0 flex-1">' +
+              '        <div class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ' +
+              iconBoxClass +
+              '" data-icon-box="' +
+              mod.id +
+              '">' +
+              '          <i data-lucide="' +
+              mod.icon +
+              '" class="h-4 w-4"></i>' +
+              '        </div>' +
+              '        <h3 class="font-display text-[14.5px] font-semibold leading-snug text-white pt-0.5">' +
+              mod.title +
+              '        </h3>' +
+              '      </div>' +
+              '      <div class="flex items-center gap-2 shrink-0">' +
+              '        <span data-badge="' +
+              mod.id +
+              '" class="inline-flex w-8 justify-center items-center rounded border px-1 py-0.5 font-mono text-[10px] font-bold tracking-wide transition-colors ' +
+              badgeClass +
+              '">' +
+              badgeText +
+              '        </span>' +
+              '        <button type="button" role="switch" class="hw-switch" data-toggle-btn="' +
+              mod.id +
+              '" aria-checked="' +
+              String(isOn) +
+              '" aria-label="' +
+              mod.title +
+              '">' +
+              '          <span class="hw-switch-thumb" aria-hidden="true"></span>' +
+              '        </button>' +
+              '      </div>' +
+              '    </div>' +
+              '    <p class="mt-2.5 text-[12.5px] leading-relaxed text-slate-300">' +
+              mod.description +
+              '    </p>' +
+              '  </div>' +
+              '  <div class="mt-3 border-t border-slate-800/80 pt-2 font-mono text-[11px] text-slate-500 truncate">' +
+              mod.param +
+              '  </div>' +
+              '</article>'
+            );
+          }).join('');
+
+          renderIcons();
+
+          grid.querySelectorAll('[data-toggle-btn]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const id = btn.getAttribute('data-toggle-btn');
+              window.RTW89_API.setToggle(id, !state.toggles[id]);
+            });
+          });
+        }
+
+        function updateToggleCardUI(id) {
+          const isOn = Boolean(state.toggles[id]);
+          const card = document.querySelector('[data-toggle-card="' + id + '"]');
+          const btn = document.querySelector('[data-toggle-btn="' + id + '"]');
+          const badge = document.querySelector('[data-badge="' + id + '"]');
+          const iconBox = document.querySelector('[data-icon-box="' + id + '"]');
+
+          if (card) card.setAttribute('data-active', String(isOn));
+          if (btn) btn.setAttribute('aria-checked', String(isOn));
+
+          if (badge) {
+            badge.textContent = isOn ? 'ON' : 'OFF';
+            badge.className =
+              'inline-flex w-8 justify-center items-center rounded border px-1 py-0.5 font-mono text-[10px] font-bold tracking-wide transition-colors ' +
+              (isOn
+                ? 'border-[#76B900]/50 bg-[#76B900]/15 text-[#A8F024]'
+                : 'border-slate-700 bg-slate-800/80 text-slate-400');
+          }
+
+          if (iconBox) {
+            iconBox.className =
+              'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ' +
+              (isOn
+                ? 'border-[#76B900]/45 bg-[#76B900]/15 text-[#95E000]'
+                : 'border-slate-700/80 bg-slate-900/80 text-slate-400');
+          }
+        }
+
+        function updateMasterAndSyncUI(animateSweep) {
+          const activeCount = countActiveToggles(state.toggles);
+          const total = OPTIMIZATION_MODULES.length;
+          state.masterMode = activeCount === total;
+          state.pendingChanges = hasUnappliedChanges();
+
+          document.body.setAttribute('data-gaming-mode', state.masterMode ? 'on' : 'off');
+
+          const masterBtn = document.getElementById('master-gaming-switch');
+          const masterSubtitle = document.getElementById('master-status-subtitle');
+          const masterIconBox = document.getElementById('master-icon-box');
+          const masterTrack = document.getElementById('master-switch-track');
+          const masterKnob = document.getElementById('master-switch-knob');
+          const activeLabel = document.getElementById('active-count-label');
+          const syncStatus = document.getElementById('config-sync-status');
+          const applyLabel = document.getElementById('btn-apply-label');
+
+          if (masterBtn) {
+            masterBtn.setAttribute('aria-checked', String(state.masterMode));
+            if (animateSweep) {
+              masterBtn.classList.remove('master-sweep-active');
+              void masterBtn.offsetWidth;
+              masterBtn.classList.add('master-sweep-active');
+            }
+          }
+
+          if (masterSubtitle) {
+            if (state.masterMode) {
+              masterSubtitle.textContent = 'ULTRA-BAJA LATENCIA · ' + activeCount + '/' + total + ' ACTIVAS';
+              masterSubtitle.className = 'mt-0.5 font-mono text-[11px] text-[#A8F024] tabular-nums truncate sm:text-xs';
+            } else if (activeCount === 0) {
+              masterSubtitle.textContent = 'PERFIL ESTÁNDAR · 0/' + total + ' ACTIVAS';
+              masterSubtitle.className = 'mt-0.5 font-mono text-[11px] text-slate-400 tabular-nums truncate sm:text-xs';
+            } else {
+              masterSubtitle.textContent = 'PERFIL PERSONALIZADO · ' + activeCount + '/' + total + ' ACTIVAS';
+              masterSubtitle.className = 'mt-0.5 font-mono text-[11px] text-[#22D3EE] tabular-nums truncate sm:text-xs';
+            }
+          }
+
+          if (masterIconBox) {
+            masterIconBox.className =
+              'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors sm:h-10 sm:w-10 ' +
+              (state.masterMode
+                ? 'border-[#76B900]/50 bg-[#76B900]/20 text-[#A8F024]'
+                : 'border-slate-700 bg-slate-800/80 text-slate-400');
+          }
+
+          if (masterTrack && masterKnob) {
+            if (state.masterMode) {
+              masterTrack.style.background = 'linear-gradient(90deg, #5c9100 0%, #76b900 55%, #10b981 100%)';
+              masterTrack.style.borderColor = 'rgba(149, 224, 0, 0.78)';
+              masterTrack.style.boxShadow = '0 0 20px -2px rgba(118, 185, 0, 0.65)';
+              masterKnob.style.transform = 'translateX(24px)';
+            } else {
+              masterTrack.style.background = '#172033';
+              masterTrack.style.borderColor = 'rgba(148, 163, 184, 0.26)';
+              masterTrack.style.boxShadow = 'none';
+              masterKnob.style.transform = 'translateX(0px)';
+            }
+          }
+
+          if (activeLabel) {
+            activeLabel.textContent = activeCount + ' / ' + total;
+            activeLabel.className =
+              'font-semibold ' +
+              (state.masterMode
+                ? 'text-[#95E000]'
+                : activeCount > 0
+                  ? 'text-[#22D3EE]'
+                  : 'text-slate-400');
+          }
+
+          if (syncStatus) {
+            if (state.pendingChanges) {
+              syncStatus.textContent =
+                'Cambios pendientes sin aplicar (' + activeCount + ' de ' + total + ' optimizaciones activas)';
+              syncStatus.className = 'text-sm font-medium text-amber-300';
+            } else if (state.masterMode) {
+              syncStatus.textContent =
+                'Configuración aplicada — Perfil GeForce NOW activo (' + activeCount + '/' + total + ')';
+              syncStatus.className = 'text-sm font-medium text-[#B4F042]';
+            } else {
+              syncStatus.textContent =
+                'Configuración aplicada — ' + activeCount + ' de ' + total + ' optimizaciones activas';
+              syncStatus.className = 'text-sm font-medium text-slate-200';
+            }
+          }
+
+          if (applyLabel) {
+            applyLabel.textContent = state.pendingChanges
+              ? 'Aplicar Configuración *'
+              : 'Aplicar Configuración';
+          }
+        }
+
+        function getLatencyAccentHex(ms) {
+          if (ms <= 1.3) return '#22D3EE';
+          if (ms <= 2.4) return '#FBBF24';
+          return '#FB7185';
+        }
+
+        function updateLatencyRangeReadout() {
+          const rangeEl = document.getElementById('metric-latency-range');
+          if (!rangeEl || state.latencyHistory.length === 0) return;
+
+          if (
+            state.hoveredLatencyIndex !== null &&
+            state.latencyHistory[state.hoveredLatencyIndex]
+          ) {
+            const sample = state.latencyHistory[state.hoveredLatencyIndex];
+            const secAgo = state.latencyHistory.length - 1 - state.hoveredLatencyIndex;
+            const timeLabel = secAgo === 0 ? 'ahora' : '-' + secAgo + 's';
+            rangeEl.textContent = timeLabel + ' · ' + sample.ms.toFixed(1) + ' ms';
+            rangeEl.className = 'font-mono text-[10px] font-semibold text-[#22D3EE] tabular-nums truncate';
+            return;
+          }
+
+          let minVal = Infinity;
+          let maxVal = -Infinity;
+          for (let i = 0; i < state.latencyHistory.length; i += 1) {
+            const v = state.latencyHistory[i].ms;
+            if (v < minVal) minVal = v;
+            if (v > maxVal) maxVal = v;
+          }
+          rangeEl.textContent = '60s · ' + minVal.toFixed(1) + '–' + maxVal.toFixed(1) + ' ms';
+          rangeEl.className = 'font-mono text-[10px] text-slate-400 tabular-nums truncate';
+        }
+
+        function initLatencyD3Chart() {
+          const container = document.getElementById('latency-d3-chart');
+          if (!container || !window.d3) return null;
+
+          const d3 = window.d3;
+          const width = 270;
+          const height = 60;
+          const margin = { top: 6, right: 6, bottom: 14, left: 26 };
+          const innerW = width - margin.left - margin.right;
+          const innerH = height - margin.top - margin.bottom;
+
+          container.innerHTML = '';
+
+          const svg = d3
+            .select(container)
+            .append('svg')
+            .attr('viewBox', '0 0 ' + width + ' ' + height)
+            .attr('class', 'h-full w-full overflow-visible')
+            .attr('aria-hidden', 'true');
+
+          const defs = svg.append('defs');
+          const gradient = defs
+            .append('linearGradient')
+            .attr('id', 'latency-area-gradient')
+            .attr('x1', '0%')
+            .attr('y1', '0%')
+            .attr('x2', '0%')
+            .attr('y2', '100%');
+
+          const gradStopTop = gradient
+            .append('stop')
+            .attr('offset', '0%')
+            .attr('stop-color', '#22D3EE')
+            .attr('stop-opacity', 0.32);
+
+          const gradStopBottom = gradient
+            .append('stop')
+            .attr('offset', '100%')
+            .attr('stop-color', '#22D3EE')
+            .attr('stop-opacity', 0.0);
+
+          const g = svg
+            .append('g')
+            .attr('transform', 'translate(' + margin.left + ',' + margin.top + ')');
+
+          // Líneas horizontales de referencia
+          const gridGroup = g.append('g').attr('class', 'latency-grid');
+          const yLabelGroup = g.append('g').attr('class', 'latency-y-labels');
+          const xAxisGroup = g
+            .append('g')
+            .attr('class', 'latency-x-labels')
+            .attr('transform', 'translate(0,' + innerH + ')');
+
+          const xTicks = [
+            { pos: 0, label: '-60s', anchor: 'start' },
+            { pos: innerW / 2, label: '-30s', anchor: 'middle' },
+            { pos: innerW, label: '0s', anchor: 'end' },
+          ];
+
+          xAxisGroup
+            .selectAll('text')
+            .data(xTicks)
+            .enter()
+            .append('text')
+            .attr('x', (d) => d.pos)
+            .attr('y', 11)
+            .attr('text-anchor', (d) => d.anchor)
+            .attr('fill', '#64748B')
+            .attr('font-family', '"JetBrains Mono", monospace')
+            .attr('font-size', '8.5px')
+            .text((d) => d.label);
+
+          const areaPath = g
+            .append('path')
+            .attr('class', 'latency-area')
+            .attr('fill', 'url(#latency-area-gradient)');
+
+          const linePath = g
+            .append('path')
+            .attr('class', 'latency-line')
+            .attr('fill', 'none')
+            .attr('stroke', '#22D3EE')
+            .attr('stroke-width', 1.75)
+            .attr('stroke-linecap', 'round')
+            .attr('stroke-linejoin', 'round');
+
+          const latestGlow = g
+            .append('circle')
+            .attr('class', 'latency-live-glow')
+            .attr('r', 4.5)
+            .attr('fill', '#22D3EE')
+            .attr('fill-opacity', 0.25);
+
+          const latestDot = g
+            .append('circle')
+            .attr('class', 'latency-live-dot')
+            .attr('r', 2.2)
+            .attr('fill', '#22D3EE');
+
+          // Cursor interactivo de inspección
+          const hoverLine = g
+            .append('line')
+            .attr('class', 'latency-hover-line')
+            .attr('y1', 0)
+            .attr('y2', innerH)
+            .attr('stroke', 'rgba(148, 163, 184, 0.5)')
+            .attr('stroke-width', 1)
+            .attr('stroke-dasharray', '2,2')
+            .style('opacity', 0);
+
+          const hoverDot = g
+            .append('circle')
+            .attr('class', 'latency-hover-dot')
+            .attr('r', 3)
+            .attr('fill', '#0B0F17')
+            .attr('stroke', '#22D3EE')
+            .attr('stroke-width', 1.8)
+            .style('opacity', 0);
+
+          const ctx = {
+            d3,
+            innerW,
+            innerH,
+            gradStopTop,
+            gradStopBottom,
+            gridGroup,
+            yLabelGroup,
+            areaPath,
+            linePath,
+            latestGlow,
+            latestDot,
+            hoverLine,
+            hoverDot,
+            xScale: d3.scaleLinear().domain([0, LATENCY_HISTORY_SECONDS - 1]).range([0, innerW]),
+            yScale: d3.scaleLinear().domain([0, 2.0]).range([innerH, 0]),
+          };
+
+          g.append('rect')
+            .attr('class', 'latency-hover-overlay')
+            .attr('width', innerW)
+            .attr('height', innerH)
+            .attr('fill', 'transparent')
+            .style('cursor', 'crosshair')
+            .on('mousemove', function (event) {
+              const coords = d3.pointer(event, this);
+              const rawIdx = Math.round(ctx.xScale.invert(coords[0]));
+              const idx = Math.max(0, Math.min(state.latencyHistory.length - 1, rawIdx));
+              state.hoveredLatencyIndex = idx;
+              const pt = state.latencyHistory[idx];
+              if (!pt) return;
+              const cx = ctx.xScale(idx);
+              const cy = ctx.yScale(pt.ms);
+              const color = getLatencyAccentHex(pt.ms);
+              ctx.hoverLine.attr('x1', cx).attr('x2', cx).style('opacity', 1);
+              ctx.hoverDot.attr('cx', cx).attr('cy', cy).attr('stroke', color).style('opacity', 1);
+              updateLatencyRangeReadout();
+            })
+            .on('mouseleave', function () {
+              state.hoveredLatencyIndex = null;
+              ctx.hoverLine.style('opacity', 0);
+              ctx.hoverDot.style('opacity', 0);
+              updateLatencyRangeReadout();
+            });
+
+          return ctx;
+        }
+
+        function renderLatencyD3Chart() {
+          updateLatencyRangeReadout();
+
+          if (!window.d3) return;
+          if (!d3ChartCtx) {
+            d3ChartCtx = initLatencyD3Chart();
+          }
+          if (!d3ChartCtx) return;
+
+          const data = state.latencyHistory;
+          if (!data || data.length < 2) return;
+
+          const ctx = d3ChartCtx;
+          const d3 = ctx.d3;
+          const latest = data[data.length - 1];
+          const accent = getLatencyAccentHex(latest.ms);
+          const maxSample = d3.max(data, (d) => d.ms) || 1.0;
+          const yMax = Math.max(2.0, Math.ceil((maxSample + 0.4) * 2) / 2);
+
+          ctx.xScale.domain([0, data.length - 1]);
+          ctx.yScale.domain([0, yMax]);
+
+          const yTicks = [0, Number((yMax / 2).toFixed(1)), yMax];
+
+          // Actualizar líneas guía horizontales
+          const gridLines = ctx.gridGroup.selectAll('line').data(yTicks);
+          gridLines
+            .enter()
+            .append('line')
+            .merge(gridLines)
+            .attr('x1', 0)
+            .attr('x2', ctx.innerW)
+            .attr('y1', (d) => ctx.yScale(d))
+            .attr('y2', (d) => ctx.yScale(d))
+            .attr('stroke', 'rgba(148, 163, 184, 0.14)')
+            .attr('stroke-width', 0.75)
+            .attr('stroke-dasharray', (d) => (d === 0 ? null : '2,2'));
+          gridLines.exit().remove();
+
+          // Actualizar etiquetas eje Y (0 y máximo)
+          const yLabelsData = [0, yMax];
+          const yLabels = ctx.yLabelGroup.selectAll('text').data(yLabelsData);
+          yLabels
+            .enter()
+            .append('text')
+            .merge(yLabels)
+            .attr('x', -4)
+            .attr('y', (d) => ctx.yScale(d) + 3)
+            .attr('text-anchor', 'end')
+            .attr('fill', '#64748B')
+            .attr('font-family', '"JetBrains Mono", monospace')
+            .attr('font-size', '8.5px')
+            .text((d) => d.toFixed(1));
+          yLabels.exit().remove();
+
+          const lineGen = d3
+            .line()
+            .x((_d, i) => ctx.xScale(i))
+            .y((d) => ctx.yScale(d.ms))
+            .curve(d3.curveMonotoneX);
+
+          const areaGen = d3
+            .area()
+            .x((_d, i) => ctx.xScale(i))
+            .y0(ctx.innerH)
+            .y1((d) => ctx.yScale(d.ms))
+            .curve(d3.curveMonotoneX);
+
+          ctx.gradStopTop.attr('stop-color', accent);
+          ctx.gradStopBottom.attr('stop-color', accent);
+          ctx.areaPath.datum(data).attr('d', areaGen);
+          ctx.linePath.datum(data).attr('stroke', accent).attr('d', lineGen);
+
+          const lastX = ctx.xScale(data.length - 1);
+          const lastY = ctx.yScale(latest.ms);
+          ctx.latestGlow.attr('cx', lastX).attr('cy', lastY).attr('fill', accent);
+          ctx.latestDot.attr('cx', lastX).attr('cy', lastY).attr('fill', accent);
+
+          if (state.hoveredLatencyIndex !== null && data[state.hoveredLatencyIndex]) {
+            const pt = data[state.hoveredLatencyIndex];
+            const hx = ctx.xScale(state.hoveredLatencyIndex);
+            const hy = ctx.yScale(pt.ms);
+            ctx.hoverLine.attr('x1', hx).attr('x2', hx);
+            ctx.hoverDot.attr('cx', hx).attr('cy', hy).attr('stroke', getLatencyAccentHex(pt.ms));
+          }
+        }
+
+        function updateSpeedRangeReadout() {
+          const subEl = document.getElementById('metric-phy-sub');
+          if (!subEl) return;
+
+          if (
+            state.hoveredSpeedIndex !== null &&
+            state.speedHistory[state.hoveredSpeedIndex]
+          ) {
+            const sample = state.speedHistory[state.hoveredSpeedIndex];
+            const secAgo = state.speedHistory.length - 1 - state.hoveredSpeedIndex;
+            const timeLabel = secAgo === 0 ? 'ahora' : '-' + secAgo + 's';
+            subEl.textContent =
+              timeLabel +
+              ' · ↑' +
+              sample.txMbps.toFixed(0) +
+              ' ↓' +
+              sample.rxMbps.toFixed(0) +
+              ' Mbps';
+            subEl.className = 'font-mono text-[10px] font-semibold text-[#22D3EE] tabular-nums truncate';
+            return;
+          }
+
+          subEl.textContent = state.telemetry.phySpec;
+          subEl.className = 'font-mono text-[10px] text-slate-400 tabular-nums truncate';
+        }
+
+        function initSpeedD3Chart() {
+          const container = document.getElementById('phy-d3-chart');
+          if (!container || !window.d3) return null;
+
+          const d3 = window.d3;
+          const width = 270;
+          const height = 60;
+          const margin = { top: 6, right: 6, bottom: 14, left: 28 };
+          const innerW = width - margin.left - margin.right;
+          const innerH = height - margin.top - margin.bottom;
+
+          container.innerHTML = '';
+
+          const svg = d3
+            .select(container)
+            .append('svg')
+            .attr('viewBox', '0 0 ' + width + ' ' + height)
+            .attr('class', 'h-full w-full overflow-visible')
+            .attr('aria-hidden', 'true');
+
+          const defs = svg.append('defs');
+
+          const txGrad = defs
+            .append('linearGradient')
+            .attr('id', 'phy-tx-gradient')
+            .attr('x1', '0%')
+            .attr('y1', '0%')
+            .attr('x2', '0%')
+            .attr('y2', '100%');
+          txGrad.append('stop').attr('offset', '0%').attr('stop-color', '#22D3EE').attr('stop-opacity', 0.22);
+          txGrad.append('stop').attr('offset', '100%').attr('stop-color', '#22D3EE').attr('stop-opacity', 0.0);
+
+          const rxGrad = defs
+            .append('linearGradient')
+            .attr('id', 'phy-rx-gradient')
+            .attr('x1', '0%')
+            .attr('y1', '0%')
+            .attr('x2', '0%')
+            .attr('y2', '100%');
+          rxGrad.append('stop').attr('offset', '0%').attr('stop-color', '#34D399').attr('stop-opacity', 0.2);
+          rxGrad.append('stop').attr('offset', '100%').attr('stop-color', '#34D399').attr('stop-opacity', 0.0);
+
+          const g = svg
+            .append('g')
+            .attr('transform', 'translate(' + margin.left + ',' + margin.top + ')');
+
+          const gridGroup = g.append('g').attr('class', 'phy-grid');
+          const yLabelGroup = g.append('g').attr('class', 'phy-y-labels');
+          const xAxisGroup = g
+            .append('g')
+            .attr('class', 'phy-x-labels')
+            .attr('transform', 'translate(0,' + innerH + ')');
+
+          const xTicks = [
+            { pos: 0, label: '-60s', anchor: 'start' },
+            { pos: innerW / 2, label: '-30s', anchor: 'middle' },
+            { pos: innerW, label: '0s', anchor: 'end' },
+          ];
+
+          xAxisGroup
+            .selectAll('text')
+            .data(xTicks)
+            .enter()
+            .append('text')
+            .attr('x', (d) => d.pos)
+            .attr('y', 11)
+            .attr('text-anchor', (d) => d.anchor)
+            .attr('fill', '#64748B')
+            .attr('font-family', '"JetBrains Mono", monospace')
+            .attr('font-size', '8.5px')
+            .text((d) => d.label);
+
+          const txAreaPath = g.append('path').attr('class', 'phy-area-tx').attr('fill', 'url(#phy-tx-gradient)');
+          const rxAreaPath = g.append('path').attr('class', 'phy-area-rx').attr('fill', 'url(#phy-rx-gradient)');
+
+          const txLinePath = g
+            .append('path')
+            .attr('class', 'phy-line-tx')
+            .attr('fill', 'none')
+            .attr('stroke', '#22D3EE')
+            .attr('stroke-width', 1.65)
+            .attr('stroke-linecap', 'round')
+            .attr('stroke-linejoin', 'round');
+
+          const rxLinePath = g
+            .append('path')
+            .attr('class', 'phy-line-rx')
+            .attr('fill', 'none')
+            .attr('stroke', '#34D399')
+            .attr('stroke-width', 1.65)
+            .attr('stroke-linecap', 'round')
+            .attr('stroke-linejoin', 'round');
+
+          const txLiveDot = g.append('circle').attr('class', 'phy-live-dot-tx').attr('r', 2.2).attr('fill', '#22D3EE');
+          const rxLiveDot = g.append('circle').attr('class', 'phy-live-dot-rx').attr('r', 2.2).attr('fill', '#34D399');
+
+          const hoverLine = g
+            .append('line')
+            .attr('class', 'phy-hover-line')
+            .attr('y1', 0)
+            .attr('y2', innerH)
+            .attr('stroke', 'rgba(148, 163, 184, 0.5)')
+            .attr('stroke-width', 1)
+            .attr('stroke-dasharray', '2,2')
+            .style('opacity', 0);
+
+          const hoverTxDot = g
+            .append('circle')
+            .attr('class', 'phy-hover-dot-tx')
+            .attr('r', 2.8)
+            .attr('fill', '#0B0F17')
+            .attr('stroke', '#22D3EE')
+            .attr('stroke-width', 1.7)
+            .style('opacity', 0);
+
+          const hoverRxDot = g
+            .append('circle')
+            .attr('class', 'phy-hover-dot-rx')
+            .attr('r', 2.8)
+            .attr('fill', '#0B0F17')
+            .attr('stroke', '#34D399')
+            .attr('stroke-width', 1.7)
+            .style('opacity', 0);
+
+          const ctx = {
+            d3,
+            innerW,
+            innerH,
+            gridGroup,
+            yLabelGroup,
+            txAreaPath,
+            rxAreaPath,
+            txLinePath,
+            rxLinePath,
+            txLiveDot,
+            rxLiveDot,
+            hoverLine,
+            hoverTxDot,
+            hoverRxDot,
+            xScale: d3.scaleLinear().domain([0, LATENCY_HISTORY_SECONDS - 1]).range([0, innerW]),
+            yScale: d3.scaleLinear().domain([0, 500]).range([innerH, 0]),
+          };
+
+          g.append('rect')
+            .attr('class', 'phy-hover-overlay')
+            .attr('width', innerW)
+            .attr('height', innerH)
+            .attr('fill', 'transparent')
+            .style('cursor', 'crosshair')
+            .on('mousemove', function (event) {
+              const coords = d3.pointer(event, this);
+              const rawIdx = Math.round(ctx.xScale.invert(coords[0]));
+              const idx = Math.max(0, Math.min(state.speedHistory.length - 1, rawIdx));
+              state.hoveredSpeedIndex = idx;
+              const pt = state.speedHistory[idx];
+              if (!pt) return;
+              const cx = ctx.xScale(idx);
+              ctx.hoverLine.attr('x1', cx).attr('x2', cx).style('opacity', 1);
+              ctx.hoverTxDot.attr('cx', cx).attr('cy', ctx.yScale(pt.txMbps)).style('opacity', 1);
+              ctx.hoverRxDot.attr('cx', cx).attr('cy', ctx.yScale(pt.rxMbps)).style('opacity', 1);
+              updateSpeedRangeReadout();
+            })
+            .on('mouseleave', function () {
+              state.hoveredSpeedIndex = null;
+              ctx.hoverLine.style('opacity', 0);
+              ctx.hoverTxDot.style('opacity', 0);
+              ctx.hoverRxDot.style('opacity', 0);
+              updateSpeedRangeReadout();
+            });
+
+          return ctx;
+        }
+
+        function renderSpeedD3Chart() {
+          updateSpeedRangeReadout();
+
+          if (!window.d3) return;
+          if (!d3SpeedChartCtx) {
+            d3SpeedChartCtx = initSpeedD3Chart();
+          }
+          if (!d3SpeedChartCtx) return;
+
+          const data = state.speedHistory;
+          if (!data || data.length < 2) return;
+
+          const ctx = d3SpeedChartCtx;
+          const d3 = ctx.d3;
+          const maxSample = d3.max(data, (d) => Math.max(d.txMbps, d.rxMbps)) || 450;
+          const yMax = Math.max(500, Math.ceil((maxSample + 40) / 100) * 100);
+
+          ctx.xScale.domain([0, data.length - 1]);
+          ctx.yScale.domain([0, yMax]);
+
+          const yTicks = [0, Math.round(yMax / 2), yMax];
+          const gridLines = ctx.gridGroup.selectAll('line').data(yTicks);
+          gridLines
+            .enter()
+            .append('line')
+            .merge(gridLines)
+            .attr('x1', 0)
+            .attr('x2', ctx.innerW)
+            .attr('y1', (d) => ctx.yScale(d))
+            .attr('y2', (d) => ctx.yScale(d))
+            .attr('stroke', 'rgba(148, 163, 184, 0.14)')
+            .attr('stroke-width', 0.75)
+            .attr('stroke-dasharray', (d) => (d === 0 ? null : '2,2'));
+          gridLines.exit().remove();
+
+          const yLabelsData = [0, yMax];
+          const yLabels = ctx.yLabelGroup.selectAll('text').data(yLabelsData);
+          yLabels
+            .enter()
+            .append('text')
+            .merge(yLabels)
+            .attr('x', -4)
+            .attr('y', (d) => ctx.yScale(d) + 3)
+            .attr('text-anchor', 'end')
+            .attr('fill', '#64748B')
+            .attr('font-family', '"JetBrains Mono", monospace')
+            .attr('font-size', '8.5px')
+            .text((d) => String(d));
+          yLabels.exit().remove();
+
+          const txLine = d3
+            .line()
+            .x((_d, i) => ctx.xScale(i))
+            .y((d) => ctx.yScale(d.txMbps))
+            .curve(d3.curveMonotoneX);
+
+          const rxLine = d3
+            .line()
+            .x((_d, i) => ctx.xScale(i))
+            .y((d) => ctx.yScale(d.rxMbps))
+            .curve(d3.curveMonotoneX);
+
+          const txArea = d3
+            .area()
+            .x((_d, i) => ctx.xScale(i))
+            .y0(ctx.innerH)
+            .y1((d) => ctx.yScale(d.txMbps))
+            .curve(d3.curveMonotoneX);
+
+          const rxArea = d3
+            .area()
+            .x((_d, i) => ctx.xScale(i))
+            .y0(ctx.innerH)
+            .y1((d) => ctx.yScale(d.rxMbps))
+            .curve(d3.curveMonotoneX);
+
+          ctx.txAreaPath.datum(data).attr('d', txArea);
+          ctx.rxAreaPath.datum(data).attr('d', rxArea);
+          ctx.txLinePath.datum(data).attr('d', txLine);
+          ctx.rxLinePath.datum(data).attr('d', rxLine);
+
+          const latest = data[data.length - 1];
+          const lastX = ctx.xScale(data.length - 1);
+          ctx.txLiveDot.attr('cx', lastX).attr('cy', ctx.yScale(latest.txMbps));
+          ctx.rxLiveDot.attr('cx', lastX).attr('cy', ctx.yScale(latest.rxMbps));
+
+          if (state.hoveredSpeedIndex !== null && data[state.hoveredSpeedIndex]) {
+            const pt = data[state.hoveredSpeedIndex];
+            const hx = ctx.xScale(state.hoveredSpeedIndex);
+            ctx.hoverLine.attr('x1', hx).attr('x2', hx);
+            ctx.hoverTxDot.attr('cx', hx).attr('cy', ctx.yScale(pt.txMbps));
+            ctx.hoverRxDot.attr('cx', hx).attr('cy', ctx.yScale(pt.rxMbps));
+          }
+        }
+
+        function renderTelemetry(blinkPulse) {
+          const t = state.telemetry;
+          const latEl = document.getElementById('metric-latency-value');
+          const jitEl = document.getElementById('metric-jitter-sub');
+          const sigEl = document.getElementById('metric-signal-value');
+          const phyEl = document.getElementById('metric-phy-value');
+          const txEl = document.getElementById('metric-tx-value');
+          const rxEl = document.getElementById('metric-rx-value');
+          const netEl = document.getElementById('metric-network-value');
+          const netSubEl = document.getElementById('metric-network-sub');
+          const bssidSubEl = document.getElementById('metric-bssid-sub');
+
+          if (latEl) {
+            latEl.textContent = t.latencyMs.toFixed(1) + ' ms';
+            latEl.className =
+              'font-mono text-2xl font-bold tracking-tight tabular-nums ' +
+              (t.latencyMs <= 1.3 ? 'text-[#22D3EE]' : t.latencyMs <= 2.4 ? 'text-amber-300' : 'text-rose-400');
+            if (blinkPulse) triggerBlink(latEl);
+          }
+
+          if (jitEl) {
+            jitEl.textContent = 'Jitter: ±' + t.jitterMs.toFixed(1) + ' ms';
+          }
+
+          if (sigEl) {
+            sigEl.textContent = Math.round(t.signalDbm) + ' dBm';
+            if (blinkPulse) triggerBlink(sigEl);
+          }
+
+          if (txEl && rxEl) {
+            txEl.textContent = t.txMbps.toFixed(1);
+            rxEl.textContent = t.rxMbps.toFixed(1);
+            if (blinkPulse && phyEl) triggerBlink(phyEl);
+          }
+
+          if (netEl) {
+            netEl.textContent = t.ssid;
+          }
+
+          if (netSubEl) {
+            netSubEl.textContent = 'Canal ' + t.channel + ' - ' + t.frequencyMhz + ' MHz';
+          }
+
+          if (bssidSubEl) {
+            bssidSubEl.textContent = state.toggles.bssid_lock
+              ? 'BSSID: ' + HARDWARE_INFO.bssid + ' (Fijado)'
+              : 'BSSID: Automático (Roaming abierto)';
+          }
+
+          renderLatencyD3Chart();
+          renderSpeedD3Chart();
+        }
+
+        function renderLogEntry(entry) {
+          const terminal = document.getElementById('log-terminal');
+          const countEl = document.getElementById('log-count-label');
+          if (!terminal) return;
+
+          const levelColors = {
+            OK: 'text-[#95E000]',
+            INFO: 'text-[#22D3EE]',
+            WARN: 'text-amber-300',
+            ERR: 'text-rose-400',
+            SYS: 'text-slate-400',
+          };
+
+          const row = document.createElement('div');
+          row.className = 'flex items-start gap-2 py-0.5';
+
+          const timeSpan = document.createElement('span');
+          timeSpan.className = 'shrink-0 text-slate-600 tabular-nums';
+          timeSpan.textContent = '[' + entry.timestamp + ']';
+
+          const msgSpan = document.createElement('span');
+          msgSpan.className = levelColors[entry.level] || 'text-slate-300';
+          msgSpan.textContent = entry.message;
+
+          row.appendChild(timeSpan);
+          row.appendChild(msgSpan);
+          terminal.appendChild(row);
+          terminal.scrollTop = terminal.scrollHeight;
+
+          if (countEl) {
+            const n = state.logs.length;
+            countEl.textContent = n + (n === 1 ? ' evento' : ' eventos');
+          }
+        }
+
+        function appendLog(level, message) {
+          const entry = {
+            timestamp: formatTimestamp(new Date()),
+            level: level || 'INFO',
+            message: message,
+          };
+          state.logs.push(entry);
+          if (state.logs.length > 200) {
+            state.logs.shift();
+          }
+          renderLogEntry(entry);
+          return entry;
+        }
+
+        /* ================= API GLOBAL PARA RUST ================= */
+
+        window.RTW89_API = {
+          version: '1.0.0',
+
+          /** Devuelve una copia segura del estado completo */
+          getState() {
+            return {
+              hardware: { ...HARDWARE_INFO },
+              masterMode: state.masterMode,
+              pendingChanges: state.pendingChanges,
+              activeCount: countActiveToggles(state.toggles),
+              totalCount: OPTIMIZATION_MODULES.length,
+              toggles: { ...state.toggles },
+              telemetry: { ...state.telemetry },
+              telemetrySource: state.telemetrySource,
+            };
+          },
+
+          /** Devuelve el historial de latencia de los últimos 60 segundos */
+          getLatencyHistory() {
+            const len = state.latencyHistory.length;
+            return state.latencyHistory.map((item, idx) => ({
+              index: idx,
+              secondsAgo: len - 1 - idx,
+              timestamp: item.timestamp,
+              ms: item.ms,
+            }));
+          },
+
+          /** Devuelve el historial de velocidad (Subida TX / Bajada RX) de los últimos 60 segundos */
+          getSpeedHistory() {
+            const len = state.speedHistory.length;
+            return state.speedHistory.map((item, idx) => ({
+              index: idx,
+              secondsAgo: len - 1 - idx,
+              timestamp: item.timestamp,
+              txMbps: item.txMbps,
+              rxMbps: item.rxMbps,
+            }));
+          },
+
+          /** Lee el estado booleano de un interruptor específico */
+          getToggle(id) {
+            if (!Object.prototype.hasOwnProperty.call(state.toggles, id)) {
+              return null;
+            }
+            return Boolean(state.toggles[id]);
+          },
+
+          /** Activa o desactiva un interruptor individual */
+          setToggle(id, enabled, options) {
+            const opts = options || {};
+            const mod = OPTIMIZATION_MODULES.find((m) => m.id === id);
+            if (!mod) {
+              appendLog('ERR', '[ERR] Módulo desconocido: ' + String(id));
+              return false;
+            }
+
+            const nextVal = Boolean(enabled);
+            if (state.toggles[id] === nextVal && !opts.force) {
+              return nextVal;
+            }
+
+            state.toggles[id] = nextVal;
+            updateToggleCardUI(id);
+            updateMasterAndSyncUI(false);
+
+            if (state.telemetrySource === 'simulated') {
+              const target = computeTargetTelemetry(state.toggles);
+              Object.assign(state.telemetry, target);
+              pushLatencySample(target.latencyMs);
+              pushSpeedSample(target.txMbps, target.rxMbps);
+              renderTelemetry(true);
+            } else {
+              renderTelemetry(false);
+            }
+
+            if (!opts.silent) {
+              appendLog(nextVal ? 'INFO' : 'WARN', nextVal ? mod.logOn : mod.logOff);
+            }
+
+            dispatchToRustBridge('rtw89_set_toggle', { id, enabled: nextVal });
+            notifyListeners('toggle', { id, enabled: nextVal });
+            return nextVal;
+          },
+
+          /** Activa o desactiva las 6 optimizaciones simultáneamente (Modo GeForce NOW / Gaming) */
+          setMasterMode(enabled, options) {
+            const opts = options || {};
+            const nextVal = Boolean(enabled);
+
+            OPTIMIZATION_MODULES.forEach((mod) => {
+              state.toggles[mod.id] = nextVal;
+              updateToggleCardUI(mod.id);
+            });
+
+            updateMasterAndSyncUI(true);
+
+            if (state.telemetrySource === 'simulated') {
+              const target = computeTargetTelemetry(state.toggles);
+              Object.assign(state.telemetry, target);
+              pushLatencySample(target.latencyMs);
+              pushSpeedSample(target.txMbps, target.rxMbps);
+              renderTelemetry(true);
+            } else {
+              renderTelemetry(false);
+            }
+
+            if (!opts.silent) {
+              if (nextVal) {
+                appendLog(
+                  'OK',
+                  '[OK] Modo GeForce NOW / Gaming activado — 6/6 optimizaciones RTW89 habilitadas'
+                );
+                appendLog('INFO', '[INFO] BSSID Lock aplicado a ' + HARDWARE_INFO.bssid);
+              } else {
+                appendLog(
+                  'WARN',
+                  '[WARN] Modo GeForce NOW / Gaming desactivado — perfil de energía estándar activo'
+                );
+              }
+            }
+
+            dispatchToRustBridge('rtw89_set_master_mode', {
+              enabled: nextVal,
+              toggles: { ...state.toggles },
+            });
+            notifyListeners('master', { enabled: nextVal });
+            return nextVal;
+          },
+
+          /** Aplica y envía la configuración actual al backend Rust */
+          applyConfig() {
+            const activeCount = countActiveToggles(state.toggles);
+            state.appliedSnapshot = { ...state.toggles };
+            updateMasterAndSyncUI(false);
+
+            const payload = {
+              interfaceName: HARDWARE_INFO.interfaceName,
+              bssid: state.toggles.bssid_lock ? HARDWARE_INFO.bssid : null,
+              masterMode: state.masterMode,
+              toggles: { ...state.toggles },
+            };
+
+            appendLog(
+              'OK',
+              '[OK] Configuración aplicada a ' +
+                HARDWARE_INFO.interfaceName +
+                ' (' +
+                activeCount +
+                '/6 módulos activos · sysctl & modprobe sincronizados)'
+            );
+
+            const applyLabel = document.getElementById('btn-apply-label');
+            if (applyLabel && typeof setTimeout === 'function') {
+              applyLabel.textContent = 'Configuración Aplicada';
+              setTimeout(() => {
+                if (!state.pendingChanges) {
+                  applyLabel.textContent = 'Aplicar Configuración';
+                }
+              }, 1400);
+            }
+
+            dispatchToRustBridge('rtw89_apply_config', payload);
+            notifyListeners('apply', payload);
+            return payload;
+          },
+
+          /** Restaura todos los parámetros a valores de fábrica */
+          resetFactory() {
+            OPTIMIZATION_MODULES.forEach((mod) => {
+              state.toggles[mod.id] = false;
+              state.appliedSnapshot[mod.id] = false;
+              updateToggleCardUI(mod.id);
+            });
+
+            updateMasterAndSyncUI(false);
+
+            if (state.telemetrySource === 'simulated') {
+              const target = computeTargetTelemetry(state.toggles);
+              Object.assign(state.telemetry, target);
+              pushLatencySample(target.latencyMs);
+              pushSpeedSample(target.txMbps, target.rxMbps);
+              renderTelemetry(true);
+            } else {
+              renderTelemetry(false);
+            }
+
+            appendLog(
+              'SYS',
+              '[SYS] Valores de fábrica restaurados — parámetros de energía RTW89 y sysctl por defecto'
+            );
+
+            dispatchToRustBridge('rtw89_reset_factory', { interfaceName: HARDWARE_INFO.interfaceName });
+            notifyListeners('reset', { toggles: { ...state.toggles } });
+            return this.getState();
+          },
+
+          /** Inyecta telemetría en vivo desde Rust (o actualiza valores manualmente) */
+          updateTelemetry(partial, options) {
+            if (!partial || typeof partial !== 'object') return this.getState().telemetry;
+            const opts = options || {};
+            if (opts.source === 'rust') {
+              state.telemetrySource = 'rust';
+            }
+            Object.assign(state.telemetry, partial);
+            if (typeof partial.latencyMs === 'number') {
+              pushLatencySample(partial.latencyMs, partial.timestamp);
+            }
+            if (typeof partial.txMbps === 'number' || typeof partial.rxMbps === 'number') {
+              pushSpeedSample(state.telemetry.txMbps, state.telemetry.rxMbps, partial.timestamp);
+            }
+            renderTelemetry(true);
+            notifyListeners('telemetry', { ...state.telemetry });
+            return { ...state.telemetry };
+          },
+
+          /** Imprime un mensaje externo en la consola de registro */
+          pushLog(level, message) {
+            return appendLog(level, message);
+          },
+
+          /** Limpia la consola de registro */
+          clearLogs() {
+            state.logs = [];
+            const terminal = document.getElementById('log-terminal');
+            const countEl = document.getElementById('log-count-label');
+            if (terminal) terminal.innerHTML = '';
+            if (countEl) countEl.textContent = '0 eventos';
+          },
+
+          /** Suscripción reactiva a cambios de estado */
+          onStateChange(callback) {
+            if (typeof callback !== 'function') return function () {};
+            listeners.add(callback);
+            return function unsubscribe() {
+              listeners.delete(callback);
+            };
+          },
+
+          /** Registra un manejador personalizado para enlazar comandos hacia Rust */
+          registerRustBridge(handler) {
+            rustBridgeHandler = typeof handler === 'function' ? handler : null;
+            if (rustBridgeHandler) {
+              appendLog('OK', '[OK] Puente IPC Rust conectado a window.RTW89_API');
+            }
+          },
+        };
+
+        /* ================= SIMULACIÓN SUTIL DE TELEMETRÍA EN VIVO ================= */
+
+        function startTelemetryLoop() {
+          if (telemetryTimer) clearInterval(telemetryTimer);
+          let tick = 0;
+
+          telemetryTimer = setInterval(() => {
+            if (state.telemetrySource !== 'simulated') return;
+            tick += 1;
+
+            const base = computeTargetTelemetry(state.toggles);
+            // Muestreo 1 Hz (últimos 60 segundos) manteniendo lectura alrededor de 0.9 ms en modo Gaming
+            const wave = Math.sin(tick * 0.55) * 0.7 + Math.cos(tick * 1.3) * 0.3;
+            const jitterScale = state.masterMode ? 0.1 : 0.42;
+            const nextLatency = Math.max(0.7, Number((base.latencyMs + wave * jitterScale).toFixed(1)));
+            const nextJitter = Math.max(
+              0.1,
+              Number((base.jitterMs + (tick % 3 === 0 ? 0.0 : 0.05 * Math.abs(wave))).toFixed(1))
+            );
+            const nextSignal = base.signalDbm + (tick % 6 === 0 ? -1 : 0);
+
+            const speedAmp = state.masterMode ? 5.0 : 14.0;
+            const txWave = Math.sin(tick * 0.45) * speedAmp * 0.7;
+            const rxWave = Math.cos(tick * 0.52) * speedAmp;
+            const nextTx = Number(Math.max(120, Math.min(433.3, base.txMbps + txWave)).toFixed(1));
+            const nextRx = Number(Math.max(100, Math.min(400.0, base.rxMbps + rxWave)).toFixed(1));
+
+            state.telemetry.latencyMs = nextLatency;
+            state.telemetry.jitterMs = nextJitter;
+            state.telemetry.signalDbm = nextSignal;
+            state.telemetry.txMbps = nextTx;
+            state.telemetry.rxMbps = nextRx;
+
+            pushLatencySample(nextLatency);
+            pushSpeedSample(nextTx, nextRx);
+            renderTelemetry(tick % 2 === 0);
+          }, 1000);
+        }
+
+        /* ================= INICIALIZACIÓN ================= */
+
+        function init() {
+          renderTogglesGrid();
+          updateMasterAndSyncUI(false);
+          renderTelemetry(false);
+
+          const masterBtn = document.getElementById('master-gaming-switch');
+          if (masterBtn) {
+            masterBtn.addEventListener('click', () => {
+              window.RTW89_API.setMasterMode(!state.masterMode);
+            });
+          }
+
+          const applyBtn = document.getElementById('btn-apply-config');
+          if (applyBtn) {
+            applyBtn.addEventListener('click', () => {
+              window.RTW89_API.applyConfig();
+            });
+          }
+
+          const resetBtn = document.getElementById('btn-factory-reset');
+          if (resetBtn) {
+            resetBtn.addEventListener('click', () => {
+              window.RTW89_API.resetFactory();
+            });
+          }
+
+          const clearBtn = document.getElementById('btn-clear-logs');
+          if (clearBtn) {
+            clearBtn.addEventListener('click', () => {
+              window.RTW89_API.clearLogs();
+            });
+          }
+
+          appendLog(
+            'SYS',
+            '[SYS] RTW89 Gaming Control Center iniciado — HP 15-fc0xxx | RTL8852BE [1T1R AUX]'
+          );
+          appendLog(
+            'OK',
+            '[OK] Driver detectado: Parche 1T1R Activo · Enlace Vasquez_5G (CH 157 · 5785 MHz)'
+          );
+          appendLog('INFO', '[INFO] BSSID Lock aplicado a 00:11:41:14:28:1A');
+
+          startTelemetryLoop();
+        }
+
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', init);
+        } else {
+          init();
+        }
+      })();
+    </script>
+  </body>
+</html>

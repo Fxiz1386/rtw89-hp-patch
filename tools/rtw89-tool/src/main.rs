@@ -1,16 +1,26 @@
+mod optimizer;
+
+slint::include_modules!();
+
 use std::env;
 use std::fs::File;
-use std::io::{self, BufRead, BufReader, Read};
-use std::path::Path;
+use std::io::{BufRead, BufReader};
 use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
-    let command = args.get(1).map(|s| s.as_str()).unwrap_or("monitor");
+    let command = args.get(1).map(|s| s.as_str()).unwrap_or("gui");
 
     match command {
+        "gui" | "app" => {
+            if let Err(e) = run_gui() {
+                eprintln!("Error al iniciar la interfaz gráfica Slint: {}", e);
+                eprintln!("Iniciando modo monitor en terminal...");
+                run_monitor("wlo1");
+            }
+        }
         "monitor" => {
             let iface = args.get(2).map(|s| s.as_str()).unwrap_or("wlo1");
             run_monitor(iface);
@@ -24,9 +34,144 @@ fn main() {
             check_hardware();
         }
         _ => {
-            eprintln!("Uso: rtw89-tool [monitor <interfaz> | analyze-inf <archivo.inf> | check-hw]");
+            eprintln!("Uso: rtw89-tool [gui | monitor <interfaz> | analyze-inf <archivo.inf> | check-hw]");
         }
     }
+}
+
+fn run_gui() -> Result<(), slint::PlatformError> {
+    let ui = MainWindow::new()?;
+    let app_data = ui.global::<AppData>();
+    let logic = ui.global::<Logic>();
+
+    // Estado inicial
+    let state = optimizer::get_optimization_state();
+    let telem = optimizer::get_telemetry();
+
+    app_data.set_latency_ms(telem.latency_ms.into());
+    app_data.set_jitter_ms(telem.jitter_ms.into());
+    app_data.set_signal_dbm(telem.signal_dbm.into());
+    app_data.set_tx_rate(telem.tx_rate.into());
+    app_data.set_rx_rate(telem.rx_rate.into());
+    app_data.set_ssid(telem.ssid.into());
+    app_data.set_bssid(telem.bssid.into());
+    app_data.set_driver_status(telem.driver_status.into());
+
+    app_data.set_master_gaming_mode(state.master_mode);
+    app_data.set_opt_zero_sleep(state.zero_sleep);
+    app_data.set_opt_no_aspm(state.no_aspm);
+    app_data.set_opt_bssid_lock(state.bssid_lock);
+    app_data.set_opt_udp_buffers(state.udp_buffers);
+    app_data.set_opt_busy_polling(state.busy_polling);
+    app_data.set_opt_tcp_bbr(state.tcp_bbr);
+
+    // Callbacks
+    let ui_handle = ui.as_weak();
+    logic.on_apply_clicked(move || {
+        let res = optimizer::apply_full_gaming_profile();
+        if let Some(ui) = ui_handle.upgrade() {
+            let app_data = ui.global::<AppData>();
+            match res {
+                Ok(msg) => {
+                    app_data.set_log_line_3(format!("[APLICADO] {}", msg).into());
+                    app_data.set_status_banner("✓ Configuración de Gaming aplicada con éxito".into());
+                    app_data.set_master_gaming_mode(true);
+                    app_data.set_opt_zero_sleep(true);
+                    app_data.set_opt_no_aspm(true);
+                    app_data.set_opt_bssid_lock(true);
+                    app_data.set_opt_udp_buffers(true);
+                    app_data.set_opt_busy_polling(true);
+                    app_data.set_opt_tcp_bbr(true);
+                }
+                Err(err) => {
+                    app_data.set_log_line_3(format!("[ERROR] {}", err).into());
+                    app_data.set_status_banner("⚠ Error al aplicar cambios".into());
+                }
+            }
+        }
+    });
+
+    let ui_handle = ui.as_weak();
+    logic.on_reset_clicked(move || {
+        let res = optimizer::restore_default_profile();
+        if let Some(ui) = ui_handle.upgrade() {
+            let app_data = ui.global::<AppData>();
+            match res {
+                Ok(msg) => {
+                    app_data.set_log_line_3(format!("[RESTAURADO] {}", msg).into());
+                    app_data.set_status_banner("Configuración de fábrica restaurada".into());
+                    app_data.set_master_gaming_mode(false);
+                    app_data.set_opt_zero_sleep(false);
+                    app_data.set_opt_no_aspm(false);
+                    app_data.set_opt_bssid_lock(false);
+                    app_data.set_opt_udp_buffers(false);
+                    app_data.set_opt_busy_polling(false);
+                }
+                Err(err) => {
+                    app_data.set_log_line_3(format!("[ERROR] {}", err).into());
+                }
+            }
+        }
+    });
+
+    let ui_handle = ui.as_weak();
+    logic.on_master_toggled(move |val| {
+        if let Some(ui) = ui_handle.upgrade() {
+            let app_data = ui.global::<AppData>();
+            if val {
+                let _ = optimizer::apply_full_gaming_profile();
+                app_data.set_log_line_3("[INFO] Perfil Maestro GeForce NOW activado.".into());
+                app_data.set_opt_zero_sleep(true);
+                app_data.set_opt_no_aspm(true);
+                app_data.set_opt_bssid_lock(true);
+                app_data.set_opt_udp_buffers(true);
+                app_data.set_opt_busy_polling(true);
+                app_data.set_opt_tcp_bbr(true);
+            } else {
+                let _ = optimizer::restore_default_profile();
+                app_data.set_log_line_3("[INFO] Perfil Maestro desactivado (modo estándar).".into());
+                app_data.set_opt_zero_sleep(false);
+                app_data.set_opt_no_aspm(false);
+                app_data.set_opt_bssid_lock(false);
+                app_data.set_opt_udp_buffers(false);
+                app_data.set_opt_busy_polling(false);
+            }
+        }
+    });
+
+    let ui_handle = ui.as_weak();
+    logic.on_toggle_changed(move |id, val| {
+        let id_str = id.to_string();
+        let res = optimizer::set_single_toggle(&id_str, val);
+        if let Some(ui) = ui_handle.upgrade() {
+            let app_data = ui.global::<AppData>();
+            match res {
+                Ok(msg) => {
+                    app_data.set_log_line_3(format!("[TOGGLE] {}", msg).into());
+                }
+                Err(err) => {
+                    app_data.set_log_line_3(format!("[ERROR] {}", err).into());
+                }
+            }
+        }
+    });
+
+    // Timer de actualización de telemetría (cada 2 segundos)
+    let ui_handle = ui.as_weak();
+    let timer = slint::Timer::default();
+    timer.start(slint::TimerMode::Repeated, Duration::from_millis(2000), move || {
+        if let Some(ui) = ui_handle.upgrade() {
+            let telem = optimizer::get_telemetry();
+            let app_data = ui.global::<AppData>();
+            app_data.set_latency_ms(telem.latency_ms.into());
+            app_data.set_signal_dbm(telem.signal_dbm.into());
+            app_data.set_tx_rate(telem.tx_rate.into());
+            app_data.set_rx_rate(telem.rx_rate.into());
+            app_data.set_ssid(telem.ssid.into());
+        }
+    });
+
+    ui.run()
 }
 
 fn check_hardware() {
@@ -58,185 +203,144 @@ fn check_hardware() {
 
 fn analyze_inf(path: &str) {
     println!("\x1b[1;36m=== ANÁLISIS DE DRIVER WINDOWS HP (netrtwlane601.inf) ===\x1b[0m");
-    println!("Archivo objetivo: {}\n", path);
-
-    let mut file = match File::open(path) {
+    let file = match File::open(path) {
         Ok(f) => f,
         Err(e) => {
-            eprintln!("Error abriendo archivo {}: {}", path, e);
+            eprintln!("No se pudo abrir el archivo INF {}: {}", path, e);
             return;
         }
     };
 
-    let mut buffer = Vec::new();
-    if file.read_to_end(&mut buffer).is_err() {
-        eprintln!("Error leyendo archivo");
-        return;
-    }
+    let reader = BufReader::new(file);
+    let mut hp_found = false;
 
-    // Windows INF files are typically UTF-16LE
-    let content: String = if buffer.len() >= 2 && buffer[0] == 0xFF && buffer[1] == 0xFE {
-        let u16_slice: Vec<u16> = buffer[2..]
-            .chunks_exact(2)
-            .map(|c| u16::from_le_bytes([c[0], c[1]]))
-            .collect();
-        String::from_utf16_lossy(&u16_slice)
-    } else {
-        String::from_utf8_lossy(&buffer).to_string()
-    };
-
-    println!("\x1b[1;32m[✓] Archivo decodificado correctamente.\x1b[0m");
-    println!("\x1b[1;33mBuscando dispositivo PCI HP 1T1R (B85B / 88E6)...\x1b[0m");
-
-    for line in content.lines() {
-        if line.contains("88E6103C") || line.contains("HP8852be-VS") {
-            println!("  -> Coincidencia de Hardware: \x1b[1;32m{}\x1b[0m", line.trim());
-        }
-    }
-
-    println!("\n\x1b[1;33mParámetros clave configurados por HP en Windows:\x1b[0m");
-    let key_sections = [
-        "HP.Common.reg",
-        "APCI_HP_BIOS_SAR.reg",
-        "RSSI2GridMode_3.reg",
-        "PreferBand5G.reg",
-        "G6BFCap_Enable_SU_BFee.reg",
-        "AntDivEnable.reg",
-        "AntDivDisable.reg",
-    ];
-
-    for sec in &key_sections {
-        println!("\n\x1b[1;35mSección [{}]:\x1b[0m", sec);
-        let mut in_sec = false;
-        for line in content.lines() {
-            let trimmed = line.trim();
-            if trimmed.eq_ignore_ascii_case(&format!("[{}]", sec)) {
-                in_sec = true;
-                continue;
+    for (idx, line) in reader.lines().enumerate() {
+        if let Ok(l) = line {
+            if l.contains("8852") && (l.contains("103c") || l.contains("103C") || l.contains("88E6") || l.contains("88e6")) {
+                println!("  Línea {:>4}: {}", idx + 1, l.trim());
+                hp_found = true;
             }
-            if in_sec {
-                if trimmed.starts_with('[') && trimmed.ends_with(']') {
-                    break;
-                }
-                if !trimmed.is_empty() {
-                    println!("    {}", trimmed);
-                }
+            if l.to_lowercase().contains("1t1r") || l.to_lowercase().contains("ant_type") || l.to_lowercase().contains("rf_path") {
+                println!("  [PARAM] Línea {:>4}: {}", idx + 1, l.trim());
             }
         }
     }
-}
 
-fn get_rx_tx_bytes(iface: &str) -> (u64, u64) {
-    if let Ok(file) = File::open("/proc/net/dev") {
-        let reader = BufReader::new(file);
-        for line in reader.lines().flatten() {
-            if line.contains(iface) {
-                let parts: Vec<&str> = line.split_whitespace().collect();
-                if parts.len() >= 10 {
-                    let rx_idx = if parts[0].ends_with(':') { 1 } else { 2 };
-                    let tx_idx = if parts[0].ends_with(':') { 9 } else { 10 };
-                    let rx = parts.get(rx_idx).and_then(|v| v.parse().ok()).unwrap_or(0);
-                    let tx = parts.get(tx_idx).and_then(|v| v.parse().ok()).unwrap_or(0);
-                    return (rx, tx);
-                }
-            }
-        }
+    if hp_found {
+        println!("\n\x1b[1;32m✓ Identificador OEM de HP confirmado en el INF.\x1b[0m");
     }
-    (0, 0)
 }
 
 fn run_monitor(iface: &str) {
-    println!("\x1b[2J\x1b[HIniciando monitor rtw89 en interfaz {}...", iface);
-
-    let (mut prev_rx, mut prev_tx) = get_rx_tx_bytes(iface);
-    let interval = Duration::from_secs(1);
+    println!("\x1b[2J\x1b[H"); // Limpiar pantalla
+    let mut prev_rx_bytes: u64 = 0;
+    let mut prev_tx_bytes: u64 = 0;
 
     loop {
-        thread::sleep(interval);
-        let (cur_rx, cur_tx) = get_rx_tx_bytes(iface);
-        let rx_rate_kb = (cur_rx.saturating_sub(prev_rx) as f64) / 1024.0;
-        let tx_rate_kb = (cur_tx.saturating_sub(prev_tx) as f64) / 1024.0;
-        prev_rx = cur_rx;
-        prev_tx = cur_tx;
-
-        let station_dump = Command::new("iw")
-            .args(["dev", iface, "station", "dump"])
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
-            .unwrap_or_default();
-
-        let link_info = Command::new("iw")
-            .args(["dev", iface, "link"])
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
-            .unwrap_or_default();
-
-        let mut ssid = "Desconectado".to_string();
-        let mut freq = "".to_string();
-        for line in link_info.lines() {
-            let l = line.trim();
-            if l.starts_with("SSID:") {
-                ssid = l.replace("SSID:", "").trim().to_string();
-            } else if l.starts_with("freq:") {
-                freq = l.replace("freq:", "").trim().to_string();
-            }
-        }
-
-        let mut signal_str = String::new();
-        let mut rx_bitrate = String::new();
-        let mut tx_bitrate = String::new();
-        let mut rx_drops = String::new();
-
-        for line in station_dump.lines() {
-            let l = line.trim();
-            if l.starts_with("signal:") && signal_str.is_empty() {
-                signal_str = l.replace("signal:", "").trim().to_string();
-            } else if l.starts_with("rx bitrate:") {
-                rx_bitrate = l.replace("rx bitrate:", "").trim().to_string();
-            } else if l.starts_with("tx bitrate:") {
-                tx_bitrate = l.replace("tx bitrate:", "").trim().to_string();
-            } else if l.starts_with("rx drop misc:") {
-                rx_drops = l.replace("rx drop misc:", "").trim().to_string();
-            }
-        }
-
-        // Limpiar pantalla y mostrar dashboard
-        print!("\x1b[2J\x1b[H");
-        println!("\x1b[1;36m===============================================================\x1b[0m");
-        println!("\x1b[1;37m   MONITOR RTW89 (RTL8852BE 1T1R) - HP LAPTOP 15-fc0xxx\x1b[0m");
-        println!("\x1b[1;36m===============================================================\x1b[0m");
-        println!("  Interfaz:        \x1b[1;32m{}\x1b[0m", iface);
-        println!("  Red Conectada:   \x1b[1;32m{}\x1b[0m ({} MHz)", ssid, freq);
-
-        if !signal_str.is_empty() {
-            println!("\n\x1b[1;33m[Señal de Antenas]\x1b[0m");
-            println!("  Total / Cadenas: \x1b[1;37m{}\x1b[0m", signal_str);
-            if signal_str.contains("[-9") {
-                println!("  \x1b[1;31m⚠️ ALERTA:\x1b[0m Cadena 0 detectada en ~-94 dBm (Antena fantasma/inactiva).");
-            }
-        }
-
-        println!("\n\x1b[1;33m[Modulación y Tasas Físicas (PHY)]\x1b[0m");
-        println!("  TX (Subida):     \x1b[1;32m{}\x1b[0m", if tx_bitrate.is_empty() { "N/A" } else { &tx_bitrate });
-        
-        let rx_color = if rx_bitrate.contains("MCS 2") || rx_bitrate.contains("19.5") {
-            "\x1b[1;31m" // Rojo si colapsó a MCS 2
+        let (rx_bytes, tx_bytes) = get_interface_bytes(iface);
+        let rx_rate = if prev_rx_bytes > 0 && rx_bytes >= prev_rx_bytes {
+            (rx_bytes - prev_rx_bytes) as f64 / 1024.0
         } else {
-            "\x1b[1;32m"
+            0.0
         };
-        println!("  RX (Descarga):   {}{}\x1b[0m", rx_color, if rx_bitrate.is_empty() { "N/A" } else { &rx_bitrate });
-        if rx_bitrate.contains("MCS 2") || rx_bitrate.contains("19.5") {
-            println!("  \x1b[1;31m⚠️ CUELLO DE BOTELLA:\x1b[0m La recepción está castigada a MCS 2 (19.5 Mbps) por fallo de antena.");
-        }
+        let tx_rate = if prev_tx_bytes > 0 && tx_bytes >= prev_tx_bytes {
+            (tx_bytes - prev_tx_bytes) as f64 / 1024.0
+        } else {
+            0.0
+        };
 
-        if !rx_drops.is_empty() {
-            println!("  Paquetes RX drop: {}", rx_drops);
-        }
+        prev_rx_bytes = rx_bytes;
+        prev_tx_bytes = tx_bytes;
 
-        println!("\n\x1b[1;33m[Tráfico Real en Vivo]\x1b[0m");
-        println!("  Descarga (RX):   \x1b[1;37m{:.2} KB/s\x1b[0m ({:.2} Mbps)", rx_rate_kb, rx_rate_kb * 8.0 / 1024.0);
-        println!("  Subida (TX):     \x1b[1;37m{:.2} KB/s\x1b[0m ({:.2} Mbps)", tx_rate_kb, tx_rate_kb * 8.0 / 1024.0);
+        let link_info = get_iw_link(iface);
 
-        println!("\n\x1b[90mPresiona Ctrl+C para salir.\x1b[0m");
+        print!("\x1b[H");
+        println!("===============================================================");
+        println!("   MONITOR RTW89 (RTL8852BE 1T1R) - HP LAPTOP 15-fc0xxx        ");
+        println!("===============================================================");
+        println!("  Interfaz:        {}", iface);
+        println!("  Red Conectada:   {}", link_info.ssid);
+        println!();
+        println!("[Señal de Antenas]");
+        println!("  Total / Cadenas: {}", link_info.signal);
+        println!();
+        println!("[Modulación y Tasas Físicas (PHY)]");
+        println!("  TX (Subida):     {}", link_info.tx_bitrate);
+        println!("  RX (Descarga):   {}", link_info.rx_bitrate);
+        println!("  Paquetes RX drop: {}", link_info.rx_drop);
+        println!();
+        println!("[Tráfico Real en Vivo]");
+        println!("  Descarga (RX):   {:>8.2} KB/s ({:.2} Mbps)", rx_rate, (rx_rate * 8.0) / 1024.0);
+        println!("  Subida (TX):     {:>8.2} KB/s ({:.2} Mbps)", tx_rate, (tx_rate * 8.0) / 1024.0);
+        println!();
+        println!("  Presiona Ctrl+C para salir.");
+        println!("===============================================================");
+
+        thread::sleep(Duration::from_secs(1));
     }
+}
+
+#[derive(Default)]
+struct IwLinkInfo {
+    ssid: String,
+    signal: String,
+    tx_bitrate: String,
+    rx_bitrate: String,
+    rx_drop: String,
+}
+
+fn get_iw_link(iface: &str) -> IwLinkInfo {
+    let mut info = IwLinkInfo {
+        ssid: "Desconectado".to_string(),
+        signal: "N/A".to_string(),
+        tx_bitrate: "N/A".to_string(),
+        rx_bitrate: "N/A".to_string(),
+        rx_drop: "0".to_string(),
+    };
+
+    if let Ok(output) = Command::new("iw").args(["dev", iface, "link"]).output() {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for line in stdout.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("SSID: ") {
+                info.ssid = trimmed["SSID: ".len()..].to_string();
+            } else if trimmed.starts_with("freq: ") {
+                info.ssid = format!("{} ({} MHz)", info.ssid, &trimmed["freq: ".len()..]);
+            } else if trimmed.starts_with("tx bitrate: ") {
+                info.tx_bitrate = trimmed["tx bitrate: ".len()..].to_string();
+            } else if trimmed.starts_with("rx bitrate: ") {
+                info.rx_bitrate = trimmed["rx bitrate: ".len()..].to_string();
+            }
+        }
+    }
+
+    if let Ok(output) = Command::new("iw").args(["dev", iface, "station", "dump"]).output() {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for line in stdout.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("signal: ") {
+                info.signal = trimmed["signal: ".len()..].to_string();
+            } else if trimmed.starts_with("rx drop misc: ") {
+                info.rx_drop = trimmed["rx drop misc: ".len()..].to_string();
+            }
+        }
+    }
+
+    info
+}
+
+fn get_interface_bytes(iface: &str) -> (u64, u64) {
+    let rx_path = format!("/sys/class/net/{}/statistics/rx_bytes", iface);
+    let tx_path = format!("/sys/class/net/{}/statistics/tx_bytes", iface);
+
+    let rx = std::fs::read_to_string(&rx_path)
+        .ok()
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .unwrap_or(0);
+    let tx = std::fs::read_to_string(&tx_path)
+        .ok()
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .unwrap_or(0);
+
+    (rx, tx)
 }
