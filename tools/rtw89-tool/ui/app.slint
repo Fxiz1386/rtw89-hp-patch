@@ -139,27 +139,27 @@ component ToggleRow inherits Rectangle {
 }
 
 export global AppData {
-    in property <string> latency_ms: "0.9";
-    in property <string> jitter_ms: "±0.1";
-    in property <string> signal_dbm: "-25";
-    in property <string> tx_rate: "433.3";
-    in property <string> rx_rate: "390.0";
-    in property <string> ssid: "Vasquez_5G";
-    in property <string> bssid: "00:11:41:14:28:1A";
-    in property <string> driver_status: "Parche 1T1R Activo";
+    in property <string> latency_ms: "—";
+    in property <string> jitter_ms: "—";
+    in property <string> signal_dbm: "—";
+    in property <string> tx_rate: "—";
+    in property <string> rx_rate: "—";
+    in property <string> ssid: "Desconectado";
+    in property <string> bssid: "—";
+    in property <string> driver_status: "—";
 
-    in-out property <bool> master_gaming_mode: true;
-    in-out property <bool> opt_zero_sleep: true;
-    in-out property <bool> opt_no_aspm: true;
-    in-out property <bool> opt_bssid_lock: true;
-    in-out property <bool> opt_udp_buffers: true;
-    in-out property <bool> opt_busy_polling: true;
-    in-out property <bool> opt_tcp_bbr: true;
+    in-out property <bool> master_gaming_mode: false;
+    in-out property <bool> opt_zero_sleep: false;
+    in-out property <bool> opt_no_aspm: false;
+    in-out property <bool> opt_bssid_lock: false;
+    in-out property <bool> opt_udp_buffers: false;
+    in-out property <bool> opt_busy_polling: false;
+    in-out property <bool> opt_tcp_bbr: false;
 
     in property <string> log_line_1: "[SYS] RTW89 Gaming Control Center iniciado.";
-    in property <string> log_line_2: "[OK] Enlace 5GHz conectado a Vasquez_5G (Canal 157 · 5785 MHz).";
+    in property <string> log_line_2: "[INFO] Detectando red Wi-Fi activa...";
     in property <string> log_line_3: "[INFO] Monitoreo activo de telemetría del kernel.";
-    in property <string> status_banner: "Sistema optimizado para GeForce NOW · 0 drops";
+    in property <string> status_banner: "RTW89 Gaming Control Center";
 }
 
 export global Logic {
@@ -311,8 +311,8 @@ export component MainWindow inherits Window {
 
                 ToggleRow {
                     title: "Bloqueo Anti-Roaming (BSSID Lock)";
-                    desc: "Fija la MAC del router (00:11:41:14:28:1A) para suprimir escaneos periódicos que congelan el juego.";
-                    tech_param: "nmcli 802-11-wireless.bssid=00:11:41:14:28:1A";
+                    desc: "Fija la MAC del router de la red activa para suprimir escaneos periódicos. Se omite si la red tiene varios puntos de acceso.";
+                    tech_param: "nmcli 802-11-wireless.bssid=" + AppData.bssid;
                     active: AppData.opt_bssid_lock;
                     toggled(val) => { Logic.toggle_changed("bssid_lock", val); }
                 }

@@ -18,36 +18,37 @@ fn main() {
             if let Err(e) = run_gui() {
                 eprintln!("Error al iniciar la interfaz gráfica Slint: {}", e);
                 eprintln!("Iniciando modo monitor en terminal...");
-                run_monitor("wlo1");
+                run_monitor(&optimizer::wifi_iface());
             }
         }
         "monitor" => {
-            let iface = args.get(2).map(|s| s.as_str()).unwrap_or("wlo1");
-            run_monitor(iface);
+            let iface = args.get(2).cloned().unwrap_or_else(optimizer::wifi_iface);
+            run_monitor(&iface);
         }
         "analyze-inf" => {
-            let default_path = "/home/fxiz/rtw89-hp-patch/windows_driver/extracted/src/Drivers/RTWLANE_Driver/Win10X64/netrtwlane601.inf";
+            let default_path = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../windows_driver/extracted/src/Drivers/RTWLANE_Driver/Win10X64/netrtwlane601.inf"
+            );
             let path = args.get(2).map(|s| s.as_str()).unwrap_or(default_path);
             analyze_inf(path);
+        }
+        "status" => {
+            print_status();
         }
         "check-hw" => {
             check_hardware();
         }
         _ => {
-            eprintln!("Uso: rtw89-tool [gui | monitor <interfaz> | analyze-inf <archivo.inf> | check-hw]");
+            eprintln!(
+                "Uso: rtw89-tool [gui | status | monitor <interfaz> | analyze-inf <archivo.inf> | check-hw]"
+            );
         }
     }
 }
 
-fn run_gui() -> Result<(), slint::PlatformError> {
-    let ui = MainWindow::new()?;
-    let app_data = ui.global::<AppData>();
-    let logic = ui.global::<Logic>();
-
-    // Estado inicial
-    let state = optimizer::get_optimization_state();
-    let telem = optimizer::get_telemetry();
-
+/// Vuelca la telemetría en la UI.
+fn push_telemetry(app_data: &AppData, telem: optimizer::Telemetry) {
     app_data.set_latency_ms(telem.latency_ms.into());
     app_data.set_jitter_ms(telem.jitter_ms.into());
     app_data.set_signal_dbm(telem.signal_dbm.into());
@@ -56,7 +57,11 @@ fn run_gui() -> Result<(), slint::PlatformError> {
     app_data.set_ssid(telem.ssid.into());
     app_data.set_bssid(telem.bssid.into());
     app_data.set_driver_status(telem.driver_status.into());
+}
 
+/// Relee el estado real del sistema y actualiza los interruptores.
+fn push_state(app_data: &AppData) {
+    let state = optimizer::get_optimization_state();
     app_data.set_master_gaming_mode(state.master_mode);
     app_data.set_opt_zero_sleep(state.zero_sleep);
     app_data.set_opt_no_aspm(state.no_aspm);
@@ -64,6 +69,27 @@ fn run_gui() -> Result<(), slint::PlatformError> {
     app_data.set_opt_udp_buffers(state.udp_buffers);
     app_data.set_opt_busy_polling(state.busy_polling);
     app_data.set_opt_tcp_bbr(state.tcp_bbr);
+}
+
+fn run_gui() -> Result<(), slint::PlatformError> {
+    let ui = MainWindow::new()?;
+    let app_data = ui.global::<AppData>();
+    let logic = ui.global::<Logic>();
+
+    // Estado inicial
+    let telem = optimizer::get_telemetry();
+    app_data.set_log_line_2(
+        match optimizer::active_wifi() {
+            Some(w) => format!(
+                "[OK] Conectado a '{}' ({}) vía {}.",
+                telem.ssid, telem.bssid, w.iface
+            ),
+            None => "[WARN] No hay ninguna conexión Wi-Fi activa.".to_string(),
+        }
+        .into(),
+    );
+    push_telemetry(&app_data, telem);
+    push_state(&app_data);
 
     // Callbacks
     let ui_handle = ui.as_weak();
@@ -74,14 +100,9 @@ fn run_gui() -> Result<(), slint::PlatformError> {
             match res {
                 Ok(msg) => {
                     app_data.set_log_line_3(format!("[APLICADO] {}", msg).into());
-                    app_data.set_status_banner("✓ Configuración de Gaming aplicada con éxito".into());
-                    app_data.set_master_gaming_mode(true);
-                    app_data.set_opt_zero_sleep(true);
-                    app_data.set_opt_no_aspm(true);
-                    app_data.set_opt_bssid_lock(true);
-                    app_data.set_opt_udp_buffers(true);
-                    app_data.set_opt_busy_polling(true);
-                    app_data.set_opt_tcp_bbr(true);
+                    app_data
+                        .set_status_banner("✓ Configuración de Gaming aplicada con éxito".into());
+                    push_state(&app_data);
                 }
                 Err(err) => {
                     app_data.set_log_line_3(format!("[ERROR] {}", err).into());
@@ -100,12 +121,7 @@ fn run_gui() -> Result<(), slint::PlatformError> {
                 Ok(msg) => {
                     app_data.set_log_line_3(format!("[RESTAURADO] {}", msg).into());
                     app_data.set_status_banner("Configuración de fábrica restaurada".into());
-                    app_data.set_master_gaming_mode(false);
-                    app_data.set_opt_zero_sleep(false);
-                    app_data.set_opt_no_aspm(false);
-                    app_data.set_opt_bssid_lock(false);
-                    app_data.set_opt_udp_buffers(false);
-                    app_data.set_opt_busy_polling(false);
+                    push_state(&app_data);
                 }
                 Err(err) => {
                     app_data.set_log_line_3(format!("[ERROR] {}", err).into());
@@ -121,20 +137,12 @@ fn run_gui() -> Result<(), slint::PlatformError> {
             if val {
                 let _ = optimizer::apply_full_gaming_profile();
                 app_data.set_log_line_3("[INFO] Perfil Maestro GeForce NOW activado.".into());
-                app_data.set_opt_zero_sleep(true);
-                app_data.set_opt_no_aspm(true);
-                app_data.set_opt_bssid_lock(true);
-                app_data.set_opt_udp_buffers(true);
-                app_data.set_opt_busy_polling(true);
-                app_data.set_opt_tcp_bbr(true);
+                push_state(&app_data);
             } else {
                 let _ = optimizer::restore_default_profile();
-                app_data.set_log_line_3("[INFO] Perfil Maestro desactivado (modo estándar).".into());
-                app_data.set_opt_zero_sleep(false);
-                app_data.set_opt_no_aspm(false);
-                app_data.set_opt_bssid_lock(false);
-                app_data.set_opt_udp_buffers(false);
-                app_data.set_opt_busy_polling(false);
+                app_data
+                    .set_log_line_3("[INFO] Perfil Maestro desactivado (modo estándar).".into());
+                push_state(&app_data);
             }
         }
     });
@@ -153,25 +161,55 @@ fn run_gui() -> Result<(), slint::PlatformError> {
                     app_data.set_log_line_3(format!("[ERROR] {}", err).into());
                 }
             }
+            push_state(&app_data);
         }
     });
 
     // Timer de actualización de telemetría (cada 2 segundos)
     let ui_handle = ui.as_weak();
     let timer = slint::Timer::default();
-    timer.start(slint::TimerMode::Repeated, Duration::from_millis(2000), move || {
-        if let Some(ui) = ui_handle.upgrade() {
-            let telem = optimizer::get_telemetry();
-            let app_data = ui.global::<AppData>();
-            app_data.set_latency_ms(telem.latency_ms.into());
-            app_data.set_signal_dbm(telem.signal_dbm.into());
-            app_data.set_tx_rate(telem.tx_rate.into());
-            app_data.set_rx_rate(telem.rx_rate.into());
-            app_data.set_ssid(telem.ssid.into());
-        }
-    });
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(2000),
+        move || {
+            if let Some(ui) = ui_handle.upgrade() {
+                let telem = optimizer::get_telemetry();
+                push_telemetry(&ui.global::<AppData>(), telem);
+            }
+        },
+    );
 
     ui.run()
+}
+
+fn print_status() {
+    let t = optimizer::get_telemetry();
+    let s = optimizer::get_optimization_state();
+    let conn = optimizer::active_wifi();
+    let on = |b: bool| if b { "sí" } else { "no" };
+    println!(
+        "Conexión NM:   {}",
+        conn.as_ref().map_or("—", |c| c.connection.as_str())
+    );
+    println!("Interfaz:      {}", optimizer::wifi_iface());
+    println!("SSID / BSSID:  {} / {}", t.ssid, t.bssid);
+    println!("APs con SSID:  {}", optimizer::ssid_ap_count(&t.ssid));
+    println!("Señal:         {} dBm", t.signal_dbm);
+    println!("TX / RX PHY:   {} / {} Mbit/s", t.tx_rate, t.rx_rate);
+    println!(
+        "Latencia:      {} ms ({} ms jitter)",
+        t.latency_ms, t.jitter_ms
+    );
+    println!("Driver:        {}", t.driver_status);
+    println!(
+        "Optimizaciones: zero-sleep={} no-aspm={} bssid-lock={} udp={} busy-poll={} bbr={}",
+        on(s.zero_sleep),
+        on(s.no_aspm),
+        on(s.bssid_lock),
+        on(s.udp_buffers),
+        on(s.busy_polling),
+        on(s.tcp_bbr)
+    );
 }
 
 fn check_hardware() {
@@ -184,7 +222,8 @@ fn check_hardware() {
         .unwrap_or_default();
 
     for line in pci_output.lines() {
-        if line.contains("Network controller") || line.contains("rtw89") || line.contains("Realtek") {
+        if line.contains("Network controller") || line.contains("rtw89") || line.contains("Realtek")
+        {
             println!("  {}", line);
         }
     }
@@ -216,11 +255,19 @@ fn analyze_inf(path: &str) {
 
     for (idx, line) in reader.lines().enumerate() {
         if let Ok(l) = line {
-            if l.contains("8852") && (l.contains("103c") || l.contains("103C") || l.contains("88E6") || l.contains("88e6")) {
+            if l.contains("8852")
+                && (l.contains("103c")
+                    || l.contains("103C")
+                    || l.contains("88E6")
+                    || l.contains("88e6"))
+            {
                 println!("  Línea {:>4}: {}", idx + 1, l.trim());
                 hp_found = true;
             }
-            if l.to_lowercase().contains("1t1r") || l.to_lowercase().contains("ant_type") || l.to_lowercase().contains("rf_path") {
+            if l.to_lowercase().contains("1t1r")
+                || l.to_lowercase().contains("ant_type")
+                || l.to_lowercase().contains("rf_path")
+            {
                 println!("  [PARAM] Línea {:>4}: {}", idx + 1, l.trim());
             }
         }
@@ -270,8 +317,16 @@ fn run_monitor(iface: &str) {
         println!("  Paquetes RX drop: {}", link_info.rx_drop);
         println!();
         println!("[Tráfico Real en Vivo]");
-        println!("  Descarga (RX):   {:>8.2} KB/s ({:.2} Mbps)", rx_rate, (rx_rate * 8.0) / 1024.0);
-        println!("  Subida (TX):     {:>8.2} KB/s ({:.2} Mbps)", tx_rate, (tx_rate * 8.0) / 1024.0);
+        println!(
+            "  Descarga (RX):   {:>8.2} KB/s ({:.2} Mbps)",
+            rx_rate,
+            (rx_rate * 8.0) / 1024.0
+        );
+        println!(
+            "  Subida (TX):     {:>8.2} KB/s ({:.2} Mbps)",
+            tx_rate,
+            (tx_rate * 8.0) / 1024.0
+        );
         println!();
         println!("  Presiona Ctrl+C para salir.");
         println!("===============================================================");
@@ -314,7 +369,10 @@ fn get_iw_link(iface: &str) -> IwLinkInfo {
         }
     }
 
-    if let Ok(output) = Command::new("iw").args(["dev", iface, "station", "dump"]).output() {
+    if let Ok(output) = Command::new("iw")
+        .args(["dev", iface, "station", "dump"])
+        .output()
+    {
         let stdout = String::from_utf8_lossy(&output.stdout);
         for line in stdout.lines() {
             let trimmed = line.trim();
