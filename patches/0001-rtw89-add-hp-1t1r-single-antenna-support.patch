@@ -50,17 +50,18 @@ index 598ce5e93..6ecdefa52 100644
  
  	hal->tx_nss = tx_nss ? min_t(u8, tx_nss, chip->tx_nss) : chip->tx_nss;
 diff --git a/drivers/net/wireless/realtek/rtw89/rtw8852b_common.c b/drivers/net/wireless/realtek/rtw89/rtw8852b_common.c
-index 7c68260dc..0439824e1 100644
+index 7c68260dc..fe1ff432b 100644
 --- a/drivers/net/wireless/realtek/rtw89/rtw8852b_common.c
 +++ b/drivers/net/wireless/realtek/rtw89/rtw8852b_common.c
-@@ -1971,12 +1971,18 @@ static void __rtw8852bx_query_ppdu(struct rtw89_dev *rtwdev,
+@@ -1971,12 +1971,19 @@ static void __rtw8852bx_query_ppdu(struct rtw89_dev *rtwdev,
  	u8 path;
  	u8 *rx_power = phy_ppdu->rssi;
  
 -	if (!status->signal)
 -		status->signal = RTW89_RSSI_RAW_TO_DBM(max(rx_power[RF_PATH_A],
 +	if (test_bit(RTW89_QUIRK_1ANT, rtwdev->quirks)) {
-+		status->signal = RTW89_RSSI_RAW_TO_DBM(rx_power[RF_PATH_B]);
++		if (!status->signal)
++			status->signal = RTW89_RSSI_RAW_TO_DBM(rx_power[RF_PATH_B]);
 +		status->chains = BIT(0);
 +		status->chain_signal[0] = RTW89_RSSI_RAW_TO_DBM(rx_power[RF_PATH_B]);
 +	} else {
@@ -78,15 +79,22 @@ index 7c68260dc..0439824e1 100644
  	if (phy_ppdu->valid)
  		rtw8852bx_fill_freq_with_ppdu(rtwdev, phy_ppdu, status);
 diff --git a/drivers/net/wireless/realtek/rtw89/rtw8852be.c b/drivers/net/wireless/realtek/rtw89/rtw8852be.c
-index 9b48e70c2..7285ec623 100644
+index 9b48e70c2..a3a808c88 100644
 --- a/drivers/net/wireless/realtek/rtw89/rtw8852be.c
 +++ b/drivers/net/wireless/realtek/rtw89/rtw8852be.c
-@@ -69,6 +69,15 @@ static const struct rtw89_pci_info rtw8852b_pci_info = {
+@@ -69,6 +69,22 @@ static const struct rtw89_pci_info rtw8852b_pci_info = {
  	.ssid_quirks		= NULL,
  };
  
++/*
++ * HP Laptop 15-fc0xxx (103c:88e6) ships RTL8852BE-VS wired to a single
++ * antenna on RF path B. Its efuse reports RFE type 41, which already sets
++ * RTW89_QUIRK_1ANT in rtw8852b_read_efuse(); this entry is a fallback.
++ */
 +static const struct rtw89_driver_info rtw89_8852be_1t1r_info = {
 +	.chip = &rtw8852b_chip_info,
++	.variant = NULL,
++	.board = NULL,
 +	.quirks = NULL,
 +	.dev_id_quirks = BIT(RTW89_QUIRK_1ANT),
 +	.bus = {
@@ -97,7 +105,7 @@ index 9b48e70c2..7285ec623 100644
  static const struct rtw89_driver_info rtw89_8852be_info = {
  	.chip = &rtw8852b_chip_info,
  	.variant = NULL,
-@@ -85,9 +94,13 @@ static const struct pci_device_id rtw89_8852be_id_table[] = {
+@@ -85,6 +101,10 @@ static const struct pci_device_id rtw89_8852be_id_table[] = {
  		PCI_DEVICE(PCI_VENDOR_ID_REALTEK, 0xb852),
  		.driver_data = (kernel_ulong_t)&rtw89_8852be_info,
  	},
@@ -107,11 +115,7 @@ index 9b48e70c2..7285ec623 100644
 +	},
  	{
  		PCI_DEVICE(PCI_VENDOR_ID_REALTEK, 0xb85b),
--		.driver_data = (kernel_ulong_t)&rtw89_8852be_info,
-+		.driver_data = (kernel_ulong_t)&rtw89_8852be_1t1r_info,
- 	},
- 	{},
- };
+ 		.driver_data = (kernel_ulong_t)&rtw89_8852be_info,
 diff --git a/drivers/net/wireless/realtek/rtw89/wow.c b/drivers/net/wireless/realtek/rtw89/wow.c
 index 91fbb6d28..6353b3c07 100644
 --- a/drivers/net/wireless/realtek/rtw89/wow.c

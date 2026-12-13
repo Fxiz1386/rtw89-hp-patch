@@ -19,6 +19,12 @@ if [ -d "${TARGET_DIR}" ]; then
   rm -rf "${TARGET_DIR}"
 fi
 
+if command -v dkms >/dev/null 2>&1 && dkms status rtw89-hp 2>/dev/null | grep -q .; then
+  echo "Eliminando rtw89-hp de DKMS (restaura los módulos originales de Fedora)..."
+  dkms remove rtw89-hp/1.0 --all || true
+  rm -rf /usr/src/rtw89-hp-1.0
+fi
+
 echo "Actualizando dependencias de módulos con depmod..."
 depmod -a "${KVER}"
 
